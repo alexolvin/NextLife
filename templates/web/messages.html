@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="messages-container" data-testid="messages-screen">
+  <div class="page-head">
+    <h1>Сообщения</h1>
+  </div>
+
+  <!-- Search & Filters -->
+  <div class="toolbar mb-2">
+    <form method="get" action="/ui/messages" class="toolbar-search">
+      <input type="hidden" name="filter" value="{{ filter_group }}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Поиск по диалогам и коду..." class="input" data-testid="messages-search-input">
+      <button type="submit" class="btn btn-secondary btn-icon" title="Найти">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </button>
+    </form>
+  </div>
+
+  <div class="tabs mb-3">
+    <a href="/ui/messages?filter=all" class="tab {% if filter_group == 'all' %}active{% endif %}" data-testid="chip-all">
+      Все
+    </a>
+    <a href="/ui/messages?filter=unread" class="tab {% if filter_group == 'unread' %}active{% endif %}" data-testid="chip-unread">
+      Непрочитанные <span class="badge badge-primary">{{ unread_count }}</span>
+    </a>
+    <a href="/ui/messages?filter=escalated" class="tab {% if filter_group == 'escalated' %}active{% endif %}" data-testid="chip-escalated">
+      Эскалированные <span class="badge badge-danger">{{ escalated_count }}</span>
+    </a>
+  </div>
+
+  <!-- Threads List -->
+  {% if not threads %}
+    <div class="empty">
+      <div class="empty-icon">💬</div>
+      <div class="empty-title">Диалогов не найдено</div>
+      <div class="empty-text">В этой категории нет сообщений</div>
+    </div>
+  {% else %}
+    <div class="stack-tight">
+      {% for t in threads %}
+        <a href="/ui/messages/{{ t.id }}" class="card list-row thread-row" data-testid="thread-row">
+          <!-- 40px Avatar -->
+          <div class="thread-avatar">
+            {% if t.thumb_url %}
+              <img src="{{ t.thumb_url }}" alt="Предмет" class="thumb-img">
+            {% else %}
+              <span class="avatar-letter">{{ (t.counterparty or 'П')[:1] | upper }}</span>
+            {% endif %}
+          </div>
+
+          <div class="list-row-body">
+            <div class="row-between mb-1">
+              <div class="row-center gap-1 min-w-0">
+                {% if t.item_code %}
+                  <span class="font-mono text-xs font-bold text-accent">#{{ t.item_code }}</span>
+                {% endif %}
+                <span class="font-semibold text-sm truncate">{{ t.counterparty }}</span>
+                <span class="badge badge-neutral text-xs">{{ t.marketplace_key | platform_name }}</span>
+              </div>
+              <div class="row-center gap-1 flex-shrink-0">
+                {% if t.is_unread %}
+                  <span class="unread-dot" title="Новое сообщение"></span>
+                {% endif %}
+                <span class="text-dim text-xs">
+                  {{ t.last_message_at.strftime('%d.%m %H:%M') if t.last_message_at else '' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="text-xs text-muted truncate">
+              {{ t.last_message_text or 'Нет сообщений' }}
+            </div>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

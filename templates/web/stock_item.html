@@ -1,0 +1,1293 @@
+{% extends "base.html" %}
+
+{% block content %}
+<script>
+function stockItemMaster(itemCode) {
+  return {
+    itemCode: itemCode,
+    activeTab: (() => {
+      const h = (window.location.hash ? window.location.hash.split('?')[0] : '');
+      if (h === '#delivery') return '#shipping';
+      if (h === '#dimensions' || h === '#weight') return '#mgh';
+      if (['#price', '#photos', '#mgh', '#shipping', '#describe', '#listings', '#sale', '#warranty'].includes(h)) return h;
+      return '#price';
+    })(),
+    stages: ['#price', '#photos', '#mgh', '#shipping', '#describe', '#listings', '#sale', '#warranty'],
+    stageNames: {
+      '#price': 'Оценка',
+      '#photos': 'Фото',
+      '#mgh': 'МГХ',
+      '#shipping': 'Доставка',
+      '#describe': 'Описание',
+      '#listings': 'Объявления',
+      '#sale': 'Продажа',
+      '#warranty': 'Гарантия'
+    },
+    showConfirmModal: false,
+    pendingTab: null,
+
+    get currentIndex() {
+      const idx = this.stages.indexOf(this.activeTab);
+      return idx >= 0 ? idx : 0;
+    },
+    get currentStageNum() {
+      return this.currentIndex + 1;
+    },
+    get currentStageName() {
+      return this.stageNames[this.activeTab] || 'Оценка';
+    },
+    get prevTab() {
+      return this.currentIndex > 0 ? this.stages[this.currentIndex - 1] : null;
+    },
+    get nextTab() {
+      return this.currentIndex < this.stages.length - 1 ? this.stages[this.currentIndex + 1] : null;
+    },
+    get prevName() {
+      return this.prevTab ? this.stageNames[this.prevTab] : '';
+    },
+    get nextName() {
+      return this.nextTab ? this.stageNames[this.nextTab] : '';
+    },
+
+    init() {
+      this.initFormTracking();
+      this.$nextTick(() => {
+        const el = document.querySelector(`.stepper-pill[data-tab='${this.activeTab}']`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      });
+      window.addEventListener('hashchange', (e) => {
+        let h = (window.location.hash ? window.location.hash.split('?')[0] : '#price');
+        if (h === '#delivery') h = '#shipping';
+        if (h === '#dimensions' || h === '#weight') h = '#mgh';
+        if (this.stages.includes(h) && h !== this.activeTab) {
+          if (this.isTabDirty()) {
+            this.pendingTab = h;
+            this.showConfirmModal = true;
+            window.location.hash = this.activeTab;
+            return;
+          }
+          this.activeTab = h;
+        }
+        this.$nextTick(() => {
+          const el = document.querySelector(`.stepper-pill[data-tab='${this.activeTab}']`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        });
+      });
+    },
+
+    initFormTracking() {
+      const forms = document.querySelectorAll('form[data-testid="mgh-form"], form[data-testid="shipping-form"], form[data-testid="stock-form"], [data-testid="stage-price-panel"] form');
+      forms.forEach(form => {
+        Array.from(form.elements).forEach(el => {
+          if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button') return;
+          if (el.type === 'checkbox' || el.type === 'radio') {
+            el.dataset.initVal = el.checked ? 'true' : 'false';
+          } else {
+            el.dataset.initVal = el.value || '';
+          }
+        });
+      });
+    },
+
+    getActiveForm() {
+      if (this.activeTab === '#mgh') return document.querySelector('form[data-testid="mgh-form"]');
+      if (this.activeTab === '#shipping') return document.querySelector('form[data-testid="shipping-form"]');
+      if (this.activeTab === '#describe') return document.querySelector('form[data-testid="stock-form"]');
+      if (this.activeTab === '#price') return document.querySelector('[data-testid="stage-price-panel"] form');
+      const panel = document.querySelector(`[data-testid='stage-${this.activeTab.replace('#', '')}-panel']`);
+      return panel ? panel.querySelector('form') : null;
+    },
+
+    isTabDirty() {
+      const form = this.getActiveForm();
+      if (!form) return false;
+      const elements = Array.from(form.elements);
+      for (const el of elements) {
+        if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button') continue;
+        const init = el.dataset.initVal !== undefined ? el.dataset.initVal : (el.defaultValue || '');
+        if (el.type === 'checkbox' || el.type === 'radio') {
+          const cur = el.checked ? 'true' : 'false';
+          if (cur !== init) return true;
+        } else {
+          const cur = el.value || '';
+          if (cur !== init) return true;
+        }
+      }
+      return false;
+    },
+
+    resetFormToInit(form) {
+      if (!form) return;
+      const elements = Array.from(form.elements);
+      for (const el of elements) {
+        if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button') continue;
+        if (el.dataset.initVal !== undefined) {
+          if (el.type === 'checkbox' || el.type === 'radio') {
+            el.checked = (el.dataset.initVal === 'true');
+          } else {
+            el.value = el.dataset.initVal;
+          }
+        } else if (el.defaultValue !== undefined) {
+          el.value = el.defaultValue;
+        }
+      }
+    },
+
+    goToTab(tab) {
+      if (!tab || tab === this.activeTab) return;
+      if (this.isTabDirty()) {
+        this.pendingTab = tab;
+        this.showConfirmModal = true;
+        return;
+      }
+      this.confirmAndGo(tab);
+    },
+
+    confirmAndGo(tab) {
+      this.activeTab = tab;
+      window.location.hash = tab;
+      this.$nextTick(() => {
+        const activeEl = document.querySelector(`.stepper-pill[data-tab='${tab}']`);
+        if (activeEl) {
+          activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+      });
+    },
+
+    goToPrev() {
+      if (this.prevTab) this.goToTab(this.prevTab);
+    },
+
+    goToNext() {
+      if (this.nextTab) this.goToTab(this.nextTab);
+    },
+
+    cancelNav() {
+      this.showConfirmModal = false;
+      this.pendingTab = null;
+    },
+
+    discardAndGo() {
+      const form = this.getActiveForm();
+      if (form) {
+        this.resetFormToInit(form);
+      }
+      const target = this.pendingTab;
+      this.showConfirmModal = false;
+      this.pendingTab = null;
+      this.confirmAndGo(target);
+    },
+
+    saveAndGo() {
+      const form = this.getActiveForm();
+      const target = this.pendingTab;
+      this.showConfirmModal = false;
+      this.pendingTab = null;
+      if (form) {
+        let nextInput = form.querySelector('input[name=next]');
+        if (!nextInput) {
+          nextInput = document.createElement('input');
+          nextInput.type = 'hidden';
+          nextInput.name = 'next';
+          form.appendChild(nextInput);
+        }
+        nextInput.value = `/ui/stock/${this.itemCode}#${target.replace('#', '')}`;
+        form.submit();
+      } else {
+        this.confirmAndGo(target);
+      }
+    }
+  };
+}
+</script>
+
+<div class="stock-item-container" x-data="stockItemMaster('{{ item.code }}')">
+
+  <!-- Modal: Сохранить изменения? (Да, Нет, Отмена) -->
+  <div x-show="showConfirmModal" x-cloak
+       class="modal-overlay"
+       data-testid="unsaved-changes-modal">
+    <div class="modal-box"
+         @click.away="cancelNav()">
+      <div class="modal-title font-bold text-lg mb-2" data-testid="modal-title">
+        Сохранить изменения?
+      </div>
+      <div class="modal-desc text-muted mb-3" data-testid="modal-desc">
+        На вкладке «<span x-text="currentStageName" class="font-semibold"></span>» есть несохранённые данные. Сохранить их перед переходом к вкладке «<span x-text="stageNames[pendingTab] || pendingTab" class="font-semibold"></span>»?
+      </div>
+      <div class="row-actions flex-wrap">
+        <button type="button" class="btn btn-secondary" @click="cancelNav()" data-testid="btn-confirm-cancel">
+          Отмена
+        </button>
+        <button type="button" class="btn btn-secondary" @click="discardAndGo()" data-testid="btn-confirm-discard">
+          Нет
+        </button>
+        <button type="button" class="btn btn-primary" @click="saveAndGo()" data-testid="btn-confirm-save">
+          Да
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Banners -->
+  {% if notice == 'saved' %}
+    <div class="toast-banner toast-success">✓ Изменения сохранены</div>
+  {% elif notice == 'ready' %}
+    <div class="toast-banner toast-success">✓ Чек-лист выполнен! Предмет готов к продаже</div>
+  {% elif notice == 'price_estimated' %}
+    <div class="toast-banner toast-success">✓ Цена оценки сохранена</div>
+  {% elif notice == 'sold' %}
+    <div class="toast-banner toast-success">✓ Предмет отмечен проданным</div>
+  {% elif notice == 'returned' %}
+    <div class="toast-banner toast-warning">✓ Оформлен возврат по гарантии</div>
+  {% elif notice == 'research_done' %}
+    <div class="toast-banner toast-info">✓ Поиск аналогов на площадках завершён</div>
+  {% elif notice == 'research_failed' %}
+    <div class="toast-banner toast-danger">
+      ⚠ Не удалось выполнить поиск аналогов{% if request.query_params.get('reason') %}: {{ request.query_params.get('reason') }}{% endif %}
+    </div>
+  {% elif notice == 'photo_rotated' %}
+    <div class="toast-banner toast-success">✓ Фотография повёрнута</div>
+  {% elif notice == 'photos_uploaded' %}
+    <div class="toast-banner toast-success">✓ Фотографии успешно загружены</div>
+  {% elif notice == 'photo_deleted' %}
+    <div class="toast-banner toast-warning">✓ Фотография удалена</div>
+  {% elif notice == 'photo_cover_set' %}
+    <div class="toast-banner toast-success">✓ Обложка установлена</div>
+  {% elif notice == 'photo_defect_toggled' %}
+    <div class="toast-banner toast-info">✓ Статус фото дефекта обновлён</div>
+  {% elif notice == 'photo_op_failed' %}
+    <div class="toast-banner toast-danger">⚠ Не удалось выполнить операцию над фото</div>
+  {% elif notice == 'delete_forbidden' or (request and 'query_string' in request.scope and request.query_params.get('notice') == 'delete_forbidden') %}
+    <div class="alert alert-danger mb-3" data-testid="alert-delete-forbidden">
+      <strong>⚠️ Удаление заблокировано:</strong> {{ (request.query_params.get('reason') if request and 'query_string' in request.scope else '') or 'Нельзя удалить объявление, пока оно опубликовано на площадке. Сначала снимите его с размещения.' }}
+    </div>
+  {% elif notice == 'reconciled' %}
+    <div class="toast-banner toast-success" data-testid="alert-reconciled">
+      ✓ Ревизия площадок выполнена. Живых: {{ request.query_params.get('live', '0') }}, истёк срок: {{ request.query_params.get('expired', '0') }}, без ответа: {{ request.query_params.get('failed', '0') }}.
+      {% if request.query_params.get('expired', '0') != '0' %}Завершённые объявления отмечены как «Истёк».{% endif %}
+    </div>
+  {% elif notice == 'listings_prepared' %}
+    <div class="toast-banner toast-success" data-testid="alert-listings-prepared">
+      ✓ Заготовки объявлений собраны заново по текущей цене. Утверждение снято.
+    </div>
+  {% elif notice == 'reconcile_failed' %}
+    <div class="toast-banner toast-danger" data-testid="alert-reconcile-failed">
+      ⚠ Ревизия не выполнена: площадка не ответила. Статус объявлений не изменён. Повторите ревизию.
+    </div>
+  {% endif %}
+
+  <!-- Persistent Header (§5.2) -->
+  <div class="item-header-compact">
+    <div class="item-top-bar">
+      <div class="item-top-left">
+        <a href="/ui/stock" class="btn-icon btn-sm" title="На склад" data-testid="btn-back-stock">
+          ←
+        </a>
+        <span class="badge badge-neutral">#{{ item.code }}</span>
+        <span class="badge badge-{{ item.status | status_tone }}" data-testid="item-status-badge">
+          {{ item.status | status_label }}
+        </span>
+      </div>
+      <div class="item-top-right">
+        <details class="overflow-menu">
+          <summary class="btn-icon btn-sm" title="Действия">⋯</summary>
+          <div class="menu-dropdown">
+            <button type="button" onclick="document.getElementById('dispose-modal').classList.remove('hidden')" data-testid="btn-dispose">
+              Утилизировать
+            </button>
+            <button type="button" class="text-danger" onclick="document.getElementById('delete-modal').classList.remove('hidden')" data-testid="btn-delete" data-testid="btn-delete-item">
+              Удалить
+            </button>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="item-title-block">
+      <h1 class="item-compact-title" data-testid="item-title" onclick="this.classList.toggle('expanded')">
+        {{ item.title }}
+      </h1>
+      {% if item.storage_location %}
+        <div class="item-location-chip">📍 {{ item.storage_location }}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Stepper toolbar (Preserving required testids) -->
+  <div class="stepper-nav-bar">
+    <button type="button" @click="goToPrev()" :disabled="!prevTab"
+            class="btn btn-secondary btn-sm"
+            data-testid="btn-stepper-prev">
+      ‹ Вернуться
+    </button>
+
+    <div class="stepper-indicator-text" data-testid="stepper-stage-indicator" style="font-size: {{ '0.92rem' }};">
+      <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+    </div>
+
+    <button type="button" @click="goToNext()" :disabled="!nextTab"
+            class="btn btn-primary btn-sm"
+            data-testid="btn-stepper-next">
+      Вперёд ›
+    </button>
+  </div>
+
+  <!-- 8-Stage Stepper Buttons (§5.1/§5.2) -->
+  <div class="tabs filter-chips stepper-bar" data-testid="item-stepper">
+    <a href="#price" @click.prevent="goToTab('#price')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#price' }"
+       data-tab="#price" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-price"><span>Оценка</span></a>
+    <a href="#photos" @click.prevent="goToTab('#photos')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#photos' }"
+       data-tab="#photos" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-photos"><span>Фото</span></a>
+    <a href="#mgh" @click.prevent="goToTab('#mgh')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#mgh' }"
+       data-tab="#mgh" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-mgh"><span>МГХ</span></a>
+    <a href="#shipping" @click.prevent="goToTab('#shipping')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#shipping' }"
+       data-tab="#shipping" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-shipping"><span>Доставка</span></a>
+    <a href="#describe" @click.prevent="goToTab('#describe')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#describe' }"
+       data-tab="#describe" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-describe"><span>Описание</span></a>
+    <a href="#listings" @click.prevent="goToTab('#listings')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#listings' }"
+       data-tab="#listings" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-listings"><span>Объявления</span></a>
+    <a href="#sale" @click.prevent="goToTab('#sale')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#sale' }"
+       data-tab="#sale" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-sale"><span>Продажа</span></a>
+    <a href="#warranty" @click.prevent="goToTab('#warranty')"
+       class="tab-item stepper-pill" :class="{ 'active': activeTab === '#warranty' }"
+       data-tab="#warranty" style="{{ 'justify-content: center; text-align: center;' }}" data-testid="tab-warranty"><span>Гарантия</span></a>
+  </div>
+
+  <!-- ================= STAGE 1: PRICE RESEARCH (#price) ================= -->
+  <div x-show="activeTab === '#price'" data-testid="stage-price-panel" class="stack-md">
+    <div class="card p-3">
+      <h2 class="section-title">Этап 1. Оценка цены аналогов</h2>
+
+      <!-- Price Decisions: owner determines price -->
+      <div class="card-soft mb-2">
+        <div class="label">Цена продажи:</div>
+        
+        <form method="post" action="/api/stock/{{ item.code }}/price-estimate" class="price-input-row">
+          <span data-testid="input-price-estimate" class="hidden"></span>
+          <input type="number" step="1" name="price" placeholder="Своя цена" value="{{ item.target_price or '' }}" required
+                 class="input input-sm price-field" data-testid="input-custom-price">
+          <select name="currency" class="input input-sm currency-select" data-testid="select-price-currency">
+            <option value="CZK" {{ 'selected' if (item.target_currency or 'CZK') == 'CZK' else '' }}>CZK</option>
+            <option value="EUR" {{ 'selected' if item.target_currency == 'EUR' else '' }}>EUR</option>
+            <option value="PLN" {{ 'selected' if item.target_currency == 'PLN' else '' }}>PLN</option>
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm btn-icon" title="Сохранить цену" aria-label="Сохранить цену" data-testid="btn-save-price">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </button>
+        </form>
+        {% if item.target_price and item.price_estimate_median and item.target_price != item.price_estimate_median %}
+          <div class="text-muted text-xs meta-price">целевая: {{ item.price_estimate_median }} {{ item.target_currency or 'CZK' }}</div>
+        {% endif %}
+      </div>
+
+      <!-- Live Search & Comparables Panel (§5.2) -->
+      <div class="card card-nested p-2 mt-2"
+           data-testid="research-panel"
+           x-data="{
+             selectedCategory: 'Показать все',
+             sortBy: 'default',
+             sortResearchRows() {
+               const list = this.$refs.researchLinksList;
+               if (!list) return;
+               const rows = Array.from(list.querySelectorAll('.research-row'));
+               rows.sort((a, b) => {
+                 if (this.sortBy === 'price_asc') {
+                   const pa = (a.dataset.price && a.dataset.isAuction !== 'true') ? parseFloat(a.dataset.price) : Infinity;
+                   const pb = (b.dataset.price && b.dataset.isAuction !== 'true') ? parseFloat(b.dataset.price) : Infinity;
+                   if (pa !== pb) return pa - pb;
+                   return (a.dataset.title || '').localeCompare(b.dataset.title || '');
+                 } else if (this.sortBy === 'price_desc') {
+                   const pa = (a.dataset.price && a.dataset.isAuction !== 'true') ? parseFloat(a.dataset.price) : -1;
+                   const pb = (b.dataset.price && b.dataset.isAuction !== 'true') ? parseFloat(b.dataset.price) : -1;
+                   if (pa !== pb) return pb - pa;
+                   return (a.dataset.title || '').localeCompare(b.dataset.title || '');
+                 } else if (this.sortBy === 'name_asc') {
+                   return (a.dataset.title || '').localeCompare(b.dataset.title || '', undefined, { sensitivity: 'base' });
+                 } else if (this.sortBy === 'name_desc') {
+                   return (b.dataset.title || '').localeCompare(a.dataset.title || '', undefined, { sensitivity: 'base' });
+                 } else {
+                   return parseInt(a.dataset.origIndex || '0') - parseInt(b.dataset.origIndex || '0');
+                 }
+               });
+               rows.forEach(row => list.appendChild(row));
+             }
+           }">
+        {% if research and research.badge_text %}
+        <div class="row-end mb-1">
+          <span class="badge badge-neutral text-xs">{{ research.badge_text }}</span>
+        </div>
+        {% endif %}
+
+        <form method="post" action="/ui/stock/{{ item.code }}/research"
+              x-data="{ searching: false }"
+              @submit="searching = true"
+              class="research-search-form">
+          <input type="hidden" name="next" value="/ui/stock/{{ item.code }}#price">
+          <input type="text" name="q" value="{{ (research and research.query) or item.title }}" placeholder="Модель для поиска аналогов..."
+                 class="input input-sm grow" data-testid="input-research-query">
+          <button type="submit" class="btn btn-primary btn-sm btn-icon flex-shrink-0"
+                  title="Найти аналоги" aria-label="Найти аналоги"
+                  data-testid="btn-run-research" :disabled="searching">
+            <template x-if="!searching">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </template>
+            <template x-if="searching">
+              <svg class="spin-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle><path d="M12 2a10 10 0 0 1 10 10"></path></svg>
+            </template>
+          </button>
+        </form>
+        <div class="research-tags-hint text-dim text-xs" data-testid="research-tags-hint">
+          💡 Теги: <code>+слово</code> или <code>+"фраза"</code> — обязательно, <code>-слово</code> или <code>-"фраза"</code> — исключить.
+          Новые предложения с Zboží.cz отмечены «Новое» (цена «от») и не входят в оценку б/у.
+        </div>
+        {% if research %}
+        {% for err in research.source_errors or [] %}
+        <div class="info-box-amber text-xs p-2 mt-2" data-testid="research-source-error">
+          {{ err.marketplace | platform_name }}: {{ err.message }}
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        {% if research and research.total_found > 0 %}
+          <div class="pt-2 border-t border-subtle">
+            <div class="row-between items-center mb-2 flex-wrap gap-1">
+              <span class="font-semibold text-sm">
+                Найдено предложений: {{ research.total_found }}
+              </span>
+              {% if research.run and research.run.created_at %}
+                <span class="text-dim text-xs">Обновлено: {{ research.run.created_at.strftime('%d.%m.%Y %H:%M') if research.run.created_at.strftime is defined else research.run.created_at }}</span>
+              {% endif %}
+            </div>
+
+            <div class="research-filter-row" data-testid="research-filter-container">
+              <!-- Left: Category filter (dropdown only, no label) -->
+              {% if research.categories and research.categories|length > 1 %}
+                <div class="grow min-w-0">
+                  <select id="research-category-select" x-model="selectedCategory" aria-label="Категория"
+                          class="input input-sm w-full text-xs"
+                          data-testid="select-research-category">
+                    {% for cat in research.categories %}
+                      <option value="{{ cat }}">{{ cat }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              {% else %}
+                <div class="grow min-w-0"></div>
+              {% endif %}
+
+              <!-- Right: Sort control (dropdown only, no label) -->
+              <div class="grow min-w-0">
+                <select id="research-sort-select" x-model="sortBy" @change="sortResearchRows()" aria-label="Сортировка"
+                        class="input input-sm w-full text-xs"
+                        data-testid="select-research-sort">
+                  <option value="default">По умолчанию</option>
+                  <option value="price_asc">По цене (сначала дешевле)</option>
+                  <option value="price_desc">По цене (сначала дороже)</option>
+                  <option value="name_asc">По наименованию (А – Я)</option>
+                  <option value="name_desc">По наименованию (Я – А)</option>
+                </select>
+              </div>
+            </div>
+
+            <div x-ref="researchLinksList" class="research-links-list" data-testid="research-links-list">
+              {% for l in research.links %}
+                <div class="research-row"
+                     data-orig-index="{{ loop.index0 }}"
+                     data-category="{{ l.category }}"
+                     data-price="{{ l.price or '' }}"
+                     data-is-auction="{{ 'true' if l.is_auction else 'false' }}"
+                     data-title="{{ l.title|escape }}"
+                     x-show="!selectedCategory || selectedCategory === 'Показать все' || selectedCategory === '{{ l.category|escape }}'">
+                  
+                  <div class="research-item-info">
+                    <!-- Thumbnail (§5.2) -->
+                    {% if l.image_url %}
+                      <img src="{{ l.image_url }}" alt="" loading="lazy"
+                           class="research-thumb-img"
+                           onerror="this.classList.add('hidden'); if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');"
+                           data-testid="research-thumb">
+                      <div class="hidden research-thumb-placeholder">
+                        📷
+                      </div>
+                    {% else %}
+                      <div class="research-thumb-placeholder" data-testid="research-thumb-placeholder">
+                        📷
+                      </div>
+                    {% endif %}
+
+                    <!-- Info -->
+                    <div class="research-item-details">
+                      <div class="row tight wrap">
+                        <span class="badge badge-neutral text-xs uppercase fw-bold" data-marketplace="{{ l.marketplace }}">
+                          {{ l.marketplace | platform_name }}
+                        </span>
+                        {% if l.is_new %}
+                          <span class="badge badge-success text-xs" data-testid="badge-research-new">Новое</span>
+                        {% endif %}
+                        {% if l.category and l.category != 'Показать все' %}
+                          <span class="badge badge-accent text-xs" data-testid="badge-research-category">
+                            {{ l.category }}
+                          </span>
+                        {% endif %}
+                      </div>
+                      <a href="{{ l.url }}" target="_blank" rel="noopener noreferrer"
+                         class="text-accent hover:underline truncate fw-medium fs-xs"
+                         title="{{ l.title }}">
+                        {{ l.title }} ↗
+                      </a>
+                    </div>
+                  </div>
+
+                  <!-- Price -->
+                  <div class="research-price-block">
+                    {% if l.price and not l.is_auction %}
+                      {% if l.price_prefix %}<span class="research-price-currency">{{ l.price_prefix }}</span> {% endif %}
+                      <span class="research-price-value">{{ l.price }}</span> <span class="research-price-currency">{{ l.currency }}</span>
+                    {% elif l.is_auction %}
+                      <span class="research-auction-badge" data-testid="auction-no-price">Аукцион</span>
+                    {% else %}
+                      <span class="research-no-price">Цена не указана</span>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% elif research and research.run %}
+          <div class="pt-2 border-t border-subtle">
+            <div class="toast-banner toast-warning relative inline-block text-xs p-2 rounded">
+              По запросу «<strong>{{ research.query or item.title }}</strong>» предложений на площадках пока не найдено.<br>
+              Попробуйте сократить запрос в строке выше (например, оставить только короткое название модели) и нажать «Найти аналоги».
+            </div>
+          </div>
+        {% else %}
+          <div class="text-xs text-muted mt-1">
+            Нажмите кнопку «Найти аналоги», чтобы собрать цены б/у с Bazoš, Sbazar и Aukro и новые предложения с Zboží.cz.
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Stage 1 Footer Navigation -->
+      <div class="stepper-nav-bar stage-footer-nav mt-3">
+        <button type="button" @click="goToPrev()" :disabled="!prevTab"
+                class="btn btn-secondary btn-sm"
+                data-testid="btn-stage-footer-prev">
+          ‹ Вернуться
+        </button>
+
+        <div class="stepper-indicator-text">
+          <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+        </div>
+
+        <button type="button" @click="goToNext()" :disabled="!nextTab"
+                class="btn btn-primary btn-sm"
+                data-testid="btn-stage-footer-next">
+          Вперёд ›
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 2: PHOTOS (#photos) ================= -->
+  <div x-show="activeTab === '#photos'" data-testid="stage-photos-panel" class="stack-3">
+    <div class="card p-3">
+      <div class="row-between items-center mb-3">
+        <h2 class="section-title m-0">Этап 2. Фотографии</h2>
+        <a href="/ui/photo-stand?codes={{ item.code }}" class="btn btn-secondary btn-sm" data-testid="btn-photo-stand">
+          📷 Фотостенд
+        </a>
+      </div>
+      {% include "_photo_gallery.html" %}
+
+      <!-- Stage 2 Footer Navigation -->
+      <div class="stepper-nav-bar stage-footer-nav mt-3">
+        <button type="button" @click="goToPrev()" :disabled="!prevTab"
+                class="btn btn-secondary btn-sm"
+                data-testid="btn-stage-footer-prev">
+          ‹ Вернуться
+        </button>
+
+        <div class="stepper-indicator-text">
+          <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+        </div>
+
+        <button type="button" @click="goToNext()" :disabled="!nextTab"
+                class="btn btn-primary btn-sm"
+                data-testid="btn-stage-footer-next">
+          Вперёд ›
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 3: МГХ (#mgh) ================= -->
+  <div x-show="activeTab === '#mgh'" data-testid="stage-mgh-panel" class="stack-3">
+    <div class="card p-3">
+      <h2 class="section-title mb-3">Этап 3. МГХ (массо-габаритные характеристики)</h2>
+      <form method="POST" action="/api/stock/{{ item.code }}" class="stack-3" data-testid="mgh-form">
+        <input type="hidden" name="next" value="/ui/stock/{{ item.code }}#mgh">
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="stock-weight">Вес товара (г)</label>
+            <input type="number" step="1" id="stock-weight" name="weight_g" class="wz-input"
+                   value="{{ item.get('weight_g', '') if item and item.get('weight_g') else '' }}" placeholder="Например: 450" data-testid="stock-weight">
+          </div>
+          <div class="field">
+            <label for="stock-packed-weight">Вес в упаковке (г)</label>
+            <input type="number" step="1" id="stock-packed-weight" name="packed_weight_g" class="wz-input"
+                   value="{{ item.get('packed_weight_g', '') if item and item.get('packed_weight_g') else '' }}" placeholder="Например: 600" data-testid="stock-packed-weight">
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="stock-dim-l">Длина (мм)</label>
+            <input type="number" step="1" id="stock-dim-l" name="dim_l_mm" class="wz-input"
+                   value="{{ item.get('dim_l_mm', '') if item and item.get('dim_l_mm') else '' }}" placeholder="Длина" data-testid="stock-dim-l">
+          </div>
+          <div class="field">
+            <label for="stock-dim-w">Ширина (мм)</label>
+            <input type="number" step="1" id="stock-dim-w" name="dim_w_mm" class="wz-input"
+                   value="{{ item.get('dim_w_mm', '') if item and item.get('dim_w_mm') else '' }}" placeholder="Ширина" data-testid="stock-dim-w">
+          </div>
+          <div class="field">
+            <label for="stock-dim-h">Высота (мм)</label>
+            <input type="number" step="1" id="stock-dim-h" name="dim_h_mm" class="wz-input"
+                   value="{{ item.get('dim_h_mm', '') if item and item.get('dim_h_mm') else '' }}" placeholder="Высота" data-testid="stock-dim-h">
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full mt-2" data-testid="btn-save-mgh">
+          Сохранить МГХ
+        </button>
+      </form>
+    </div>
+
+    <!-- Stage 3 Footer Navigation -->
+    <div class="stepper-nav-bar stage-footer-nav mt-3">
+      <button type="button" @click="goToPrev()" :disabled="!prevTab"
+              class="btn btn-secondary btn-sm"
+              data-testid="btn-stage-footer-prev">
+        ‹ Вернуться
+      </button>
+
+      <div class="stepper-indicator-text">
+        <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+      </div>
+
+      <button type="button" @click="goToNext()" :disabled="!nextTab"
+              class="btn btn-primary btn-sm"
+              data-testid="btn-stage-footer-next">
+        Вперёд ›
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 4: ДОСТАВКА (#shipping) ================= -->
+  <div x-show="activeTab === '#shipping'" data-testid="stage-shipping-panel" class="stack-3">
+    <!-- Frame 1: Shipping Policy Frame -->
+    <div class="card p-3 mb-4" data-testid="shipping-policy-frame">
+      <h2 class="section-title mb-2">Этап 4. Доставка</h2>
+      <form method="POST" action="/api/stock/{{ item.code }}" class="m-0" data-testid="shipping-form">
+        <input type="hidden" name="next" value="/ui/stock/{{ item.code }}#shipping">
+
+        <div class="mb-2">
+          <label for="stock-shipping-policy" class="wz-label mb-1">Кто платит за доставку</label>
+          <select id="stock-shipping-policy" name="shipping_policy" class="wz-select w-full" data-testid="stock-shipping-policy">
+            {% for p in shipping_policy_options %}
+            <option value="{{ p.value }}" {% if item.get('shipping_policy') == p.value %}selected{% endif %}>{{ p.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-sm w-full-mobile" data-testid="btn-save-shipping-policy">
+          Сохранить политику доставки
+        </button>
+      </form>
+    </div>
+
+    <!-- Frame 2: Carriers Frame (§3.3) -->
+    {% if item and item.get('shipping_summary_json') %}
+    <div class="mt-4" data-testid="carriers-frame-wrapper">
+      {% include "_shipping_constructor.html" %}
+    </div>
+    {% endif %}
+
+    <!-- Stage 4 Footer Navigation -->
+    <div class="stepper-nav-bar stage-footer-nav mt-4">
+      <button type="button" @click="goToPrev()" :disabled="!prevTab"
+              class="btn btn-secondary btn-sm"
+              data-testid="btn-stage-footer-prev">
+        ‹ Вернуться
+      </button>
+
+      <div class="stepper-indicator-text">
+        <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+      </div>
+
+      <button type="button" @click="goToNext()" :disabled="!nextTab"
+              class="btn btn-primary btn-sm"
+              data-testid="btn-stage-footer-next">
+        Вперёд ›
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 5: DESCRIBE (#describe) ================= -->
+  <div x-show="activeTab === '#describe'" data-testid="stage-describe-panel" class="stack-3">
+    <!-- Ready for sale Checklist (§5.5.5) -->
+    <div class="card p-3 mb-3" data-testid="checklist-card">
+      <h3 class="section-title mb-2">Чек-лист «Готов к продаже»</h3>
+      <div class="flex flex-col gap-1 text-sm mb-3">
+        <div>{{ '✓' if item.photos|length > 0 else '○' }} ≥ 1 фото предмета</div>
+        <div>{{ '✓' if item.weight_g and item.dim_l_mm else '○' }} Указаны МГХ (вес и габариты)</div>
+        <div>{{ '✓' if item.shipping_policy else '○' }} Выбрана политика доставки</div>
+        <div>{{ '✓' if item.description else '○' }} Заполнено описание</div>
+        <div>{{ '✓' if item.target_price else '○' }} Задана цена продажи</div>
+      </div>
+      <form method="post" action="/api/stock/{{ item.code }}/ready">
+        <button type="submit" class="btn btn-primary" data-testid="btn-ready-for-sale">
+          Готов к продаже
+        </button>
+      </form>
+    </div>
+
+    <!-- Main Stock Item Form -->
+    {% include "_stock_form.html" %}
+
+    <!-- Stage 5 Footer Navigation -->
+    <div class="stepper-nav-bar stage-footer-nav mt-3">
+      <button type="button" @click="goToPrev()" :disabled="!prevTab"
+              class="btn btn-secondary btn-sm"
+              data-testid="btn-stage-footer-prev">
+        ‹ Вернуться
+      </button>
+
+      <div class="stepper-indicator-text">
+        <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+      </div>
+
+      <button type="button" @click="goToNext()" :disabled="!nextTab"
+              class="btn btn-primary btn-sm"
+              data-testid="btn-stage-footer-next">
+        Вперёд ›
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 6: LISTINGS (#listings) ================= -->
+  <div x-show="activeTab === '#listings'" data-testid="stage-listings-panel" class="stack-3">
+    <div class="card p-3" data-testid="stock-listings">
+      <div class="row-between items-center mb-3 flex-wrap gap-2">
+        <h2 class="section-title m-0">Этап 6. Объявления на площадках ({{ item.listings_count }})</h2>
+        <div class="flex gap-1 items-center flex-wrap">
+          <form method="post" action="/ui/listings/recheck-live" class="inline-form">
+            <input type="hidden" name="item_code" value="{{ item.code }}">
+            <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+            <button type="submit" class="btn btn-secondary btn-sm" data-testid="btn-recheck-item-listings" title="Сверить цены и сроки с площадками">
+              🔄 Ревизия площадок
+            </button>
+          </form>
+          <form method="post" action="/ui/stock/{{ item.code }}/listings/prepare" class="inline-form">
+            <button type="submit" class="btn btn-secondary btn-sm" data-testid="btn-prepare-listings">
+              ⚡ Подготовить
+            </button>
+          </form>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-facebook-pack" data-testid="btn-facebook-pack">
+            📁 <span class="hidden-xs">Пакет </span>Facebook ZIP
+          </button>
+        </div>
+      </div>
+
+      <script type="application/json" id="facebook-pack-text">{{ (item.facebook_text or '') | tojson }}</script>
+      <script>
+        document.getElementById("btn-facebook-pack")?.addEventListener("click", async function () {
+          const raw = document.getElementById("facebook-pack-text").textContent || "";
+          const text = JSON.parse(raw);
+          const btn = document.getElementById("btn-facebook-pack");
+          const origText = btn ? btn.innerHTML : "";
+          try {
+            await navigator.clipboard.writeText(text);
+            if (btn) btn.innerHTML = "✓ Скопировано!";
+          } catch (err) {
+            if (btn) btn.innerHTML = "⏳ Скачивание...";
+          }
+          setTimeout(() => { if (btn) btn.innerHTML = origText; }, 2500);
+          window.location = "/ui/stock/{{ item.code }}/facebook-pack.zip";
+        });
+      </script>
+      {% if item.listings %}
+        {% set seen = namespace(at='') %}
+        {% for l in item.listings %}
+          {% if l.last_seen_at and (seen.at == '' or l.last_seen_at > seen.at) %}
+            {% set seen.at = l.last_seen_at %}
+          {% endif %}
+        {% endfor %}
+        <p class="text-xs text-muted mb-2" data-testid="listings-recheck-hint">
+          Сверка с площадкой запускается кнопкой «Ревизия площадок».
+          {% if seen.at %}Последняя проверка: {{ seen.at | date_dmy }}.{% endif %}
+        </p>
+      {% endif %}
+      {% if not item.listings %}
+        <div class="p-4 text-center text-muted bg-surface rounded">
+          Объявления ещё не подготовлены.<br><br>
+          <form method="post" action="/ui/stock/{{ item.code }}/listings/prepare" class="inline-form w-full flex justify-center">
+            <button type="submit" class="btn btn-primary" data-testid="btn-prepare-listings-empty">
+              ⚡ Подготовить объявления для площадок
+            </button>
+          </form>
+        </div>
+      {% else %}
+        {% set approved_count = item.listings | selectattr('is_approved') | list | length %}
+        <div class="listings-frame-list" data-testid="listings-frame-list">
+          {% for l in item.listings %}
+            <div class="card listing-item-card {{ l | listing_card_class }}" data-testid="listing-card-{{ l.id }}" data-marketplace="{{ l.marketplace_key }}">
+              <div class="p-2 flex-1">
+                <div class="listing-card-head">
+                  <strong class="listing-card-platform font-bold text-sm">{{ l.marketplace_key | platform_name }}</strong>
+                  <div class="listing-card-badges">
+                    {% if l | listing_term_ended %}
+                      <span class="badge badge-warning">Истёк</span>
+                    {% else %}
+                      <span class="badge badge-{{ l.status | status_tone }}">{{ l.status | status_label }}</span>
+                    {% endif %}
+                    {% if l.lang %}
+                      <span class="badge badge-neutral text-xs" data-testid="listing-lang-badge">{{ l.lang | upper }}</span>
+                    {% endif %}
+                    {% if l.status in ('PUBLISHED', 'ACTIVE') and not (l | listing_term_ended) and l.publish_evidence and l.publish_evidence.get('marketplace_feedback') and l.publish_evidence.get('marketplace_feedback').get('verified') %}
+                      <span class="badge badge-success text-xs font-semibold" data-testid="listing-feedback-verified" title="Подтверждено обратной связью с площадки">✓ Площадка</span>
+                    {% endif %}
+                  </div>
+                  <span class="listing-card-price font-bold text-sm text-success">{{ l.price }} {{ l.currency }}</span>
+                </div>
+
+                <div class="mt-1">
+                  <a href="/ui/listings/{{ l.id }}?return_to=/ui/stock/{{ item.code }}%23listings" class="font-medium text-accent hover:underline inline-block" data-testid="listing-item-title">
+                    {{ l.title or 'Черновик объявления' }}
+                  </a>
+                </div>
+
+                {% if l.category_path or l.category_key %}
+                  <div class="mt-1">
+                    <span class="badge badge-accent text-xs badge-wrap" data-testid="listing-category-badge">
+                      📁 {{ l.category_path or l.category_key }}
+                    </span>
+                  </div>
+                {% endif %}
+
+                {% if l.expires_at and (l | listing_term_ended) %}
+                  <div class="text-xs text-muted mt-1" data-testid="listing-expiry">
+                    Срок на площадке истёк <strong>{{ l.expires_at | date_dmy }}</strong>
+                  </div>
+                {% elif l.status in ('PUBLISHED', 'ACTIVE', 'UPDATING') and l.expires_at %}
+                  <div class="text-xs text-muted mt-1" data-testid="listing-expiry">
+                    Срок на площадке: <strong>до {{ l.expires_at | date_dmy }}</strong>
+                  </div>
+                {% endif %}
+
+                {% if l.status in ('QUEUED', 'PUBLISHING', 'UPDATING') %}
+                  <div class="mt-2 p-1.5 bg-info-soft border border-info rounded text-xs flex items-center justify-between gap-2" data-testid="listing-queue-status">
+                    <span class="flex items-center gap-1 font-medium text-info-dk">
+                      <span class="waiting-circle-spin inline-block">⏳</span> В очереди на публикацию...
+                    </span>
+                    <button type="button" onclick="toggleTasksDrawer(event)" class="btn btn-xs btn-secondary">
+                      Задачи
+                    </button>
+                  </div>
+                {% endif %}
+
+                {% if l.status == 'FAILED' or l.last_error_text %}
+                  <div class="mt-2 p-2 bg-danger-soft border border-danger rounded text-xs" data-testid="listing-card-error">
+                    <div class="font-semibold text-danger">⚠️ {{ l.last_error_text or 'Ошибка выполнения задачи на площадке' }}</div>
+                    {% if l.last_error_hint %}
+                      <div class="text-dim mt-0.5">💡 {{ l.last_error_hint }}</div>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+
+              <!-- Bottom Actions Frame: Equal width pictogram buttons filling 100% -->
+              <div class="card-actions-bar" data-testid="listing-card-actions">
+                {% if l.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/delete" onsubmit="return confirm('Удалить объявление для площадки {{ l.marketplace_key | platform_name }}?');">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-danger"
+                            title="Удалить объявление" aria-label="Удалить объявление"
+                            data-testid="btn-delete-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                        <line x1="10" y1="11" x2="10" y2="17"></line>
+                        <line x1="14" y1="11" x2="14" y2="17"></line>
+                      </svg>
+                    </button>
+                  </form>
+                {% endif %}
+
+                <!-- Просмотр (карточка объявления) -->
+                <a href="/ui/listings/{{ l.id }}?return_to=/ui/stock/{{ item.code }}%23listings"
+                   class="card-action-btn"
+                   title="Открыть карточку объявления" aria-label="Открыть карточку объявления"
+                   data-testid="btn-open-detail">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                  </svg>
+                </a>
+
+                <!-- Внешняя ссылка на площадку (если есть или если статус PUBLISHED/UPDATING) -->
+                {% set open_url = l.external_url or (l | marketplace_url) if (l.status in ('PUBLISHED', 'UPDATING') or l.external_url) else None %}
+                {% if open_url %}
+                  <a href="{{ open_url }}" target="_blank" rel="noopener"
+                     class="card-action-btn action-primary"
+                     title="Открыть на площадке" aria-label="Открыть на площадке"
+                     data-testid="btn-open-marketplace">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                      <polyline points="15 3 21 3 21 9"></polyline>
+                      <line x1="10" y1="14" x2="21" y2="3"></line>
+                    </svg>
+                  </a>
+                {% endif %}
+
+                <!-- Действия в зависимости от статуса -->
+                {% if l.status == 'UPDATING' %}
+                  <button type="button" class="card-action-btn action-danger" disabled
+                          title="Выполняется снятие с площадки..." aria-label="Выполняется снятие">
+                    <svg class="spin-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                    </svg>
+                  </button>
+                {% elif l.status == 'PUBLISHED' %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/unpublish" onsubmit="return handleUnpublishSubmit(event, this)">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-danger"
+                            title="Снять объявление с площадки" aria-label="Снять объявление с площадки"
+                            data-testid="btn-unpublish-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </form>
+                  <form method="post" action="/ui/listings/{{ l.id }}/relist" onsubmit="return confirm('Перевыставить объявление на {{ l.marketplace_key | platform_name }}? Старое объявление будет снято и создано заново.');">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-primary"
+                            title="Перевыставить (снять и создать заново)" aria-label="Перевыставить (снять и создать заново)"
+                            data-testid="btn-republish-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                      </svg>
+                    </button>
+                  </form>
+                {% elif l.status == 'ARCHIVED' %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/relist" onsubmit="return confirm('Перевыставить объявление на {{ l.marketplace_key | platform_name }} заново?');">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-primary"
+                            title="Перевыставить заново" aria-label="Перевыставить заново"
+                            data-testid="btn-republish-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                      </svg>
+                    </button>
+                  </form>
+                {% elif l.is_approved %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/publish">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-primary"
+                            title="Опубликовать" aria-label="Опубликовать"
+                            data-testid="btn-publish-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                      </svg>
+                    </button>
+                  </form>
+                  <form method="post" action="/ui/listings/{{ l.id }}/unapprove">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-success"
+                            title="Утверждено (нажмите для отмены)" aria-label="Утверждено (нажмите для отмены)"
+                            data-testid="btn-toggle-unapprove">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                      </svg>
+                    </button>
+                  </form>
+                {% elif l.status == 'UNPUBLISH_FAILED' %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/unpublish" onsubmit="return handleUnpublishSubmit(event, this)">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-danger"
+                            title="Повторить снятие с площадки" aria-label="Повторить снятие с площадки"
+                            data-testid="btn-unpublish-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </form>
+                {% elif l.status in ('FAILED', 'ERROR') %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/publish">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-primary"
+                            title="Опубликовать" aria-label="Опубликовать"
+                            data-testid="btn-publish-listing">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                      </svg>
+                    </button>
+                  </form>
+                {% elif l.status == 'DRAFT' %}
+                  <form method="post" action="/ui/listings/{{ l.id }}/approve">
+                    <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
+                    <button type="submit" class="card-action-btn action-primary"
+                            title="Утвердить объявление" aria-label="Утвердить объявление"
+                            data-testid="btn-toggle-approve">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                      </svg>
+                    </button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+
+        {% if approved_count > 0 %}
+          <form method="post" action="/ui/listings/publish-approved" class="mt-2">
+            <input type="hidden" name="item_code" value="{{ item.code }}">
+            <button type="submit" class="btn btn-primary btn-full font-bold" data-testid="btn-publish-approved-item">
+              Разместить утверждённые ({{ approved_count }})
+            </button>
+          </form>
+        {% endif %}
+      {% endif %}
+
+      <!-- Stage 6 Footer Navigation -->
+      <div class="stepper-nav-bar stage-footer-nav mt-3">
+        <button type="button" @click="goToPrev()" :disabled="!prevTab"
+                class="btn btn-secondary btn-sm"
+                data-testid="btn-stage-footer-prev">
+          ‹ Вернуться
+        </button>
+
+        <div class="stepper-indicator-text">
+          <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+        </div>
+
+        <button type="button" @click="goToNext()" :disabled="!nextTab"
+                class="btn btn-primary btn-sm"
+                data-testid="btn-stage-footer-next">
+          Вперёд ›
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 7: SALE (#sale) ================= -->
+  <div x-show="activeTab === '#sale'" data-testid="stage-sale-panel" class="stack-3">
+    <div class="card p-3">
+      <h2 class="section-title mb-3">Этап 7. Продажа</h2>
+
+      {% if item.deal %}
+        <div class="card card-nested p-3 mb-3">
+          <div class="row-between items-center mb-2">
+            <h3 class="m-0 font-bold text-sm text-success">
+              {{ 'Сделка завершена' if item.deal.status in ('COMPLETED', 'ARCHIVED') else 'Сделка (' + (item.deal.status | deal_status_ru) + ')' }}
+            </h3>
+            <span class="badge badge-neutral text-xs">{{ item.deal.status | deal_status_ru }}</span>
+          </div>
+          <div class="grid-2 gap-2 text-sm mt-2">
+            <div>Итоговая цена: <strong>{{ item.deal.agreed_price }} {{ item.deal.currency }}</strong></div>
+            <div>Покупатель: <strong>{{ item.deal.buyer }}</strong></div>
+            <div>Способ: <strong>{{ item.deal.delivery_method or 'Личная встреча' }}</strong></div>
+            <div>Статус оплаты: <strong>{{ item.deal.status }}</strong></div>
+          </div>
+          {% if item.deal.status in ('ACTIVE', 'OPEN', 'IN_PROGRESS', 'PAID', 'SHIPPED') %}
+            <form method="POST" action="/ui/deals/{{ item.deal.id }}/cancel" class="mt-2">
+              <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Отменить активную сделку?')">
+                ✕ Отменить сделку
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="text-muted text-sm mb-3">
+          Когда предмет продан покупателю, нажмите кнопку ниже. Объявления будут автоматически сняты со всех площадок, и статус перейдёт в «Продан».
+        </p>
+        <form method="post" action="/api/stock/{{ item.code }}/sold">
+          <button type="submit" class="btn btn-primary" data-testid="btn-mark-sold">
+            ✓ Отметить проданным
+          </button>
+        </form>
+      {% endif %}
+
+      <!-- Stage 7 Footer Navigation -->
+      <div class="stepper-nav-bar stage-footer-nav mt-3">
+        <button type="button" @click="goToPrev()" :disabled="!prevTab"
+                class="btn btn-secondary btn-sm"
+                data-testid="btn-stage-footer-prev">
+          ‹ Вернуться
+        </button>
+
+        <div class="stepper-indicator-text">
+          <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+        </div>
+
+        <button type="button" @click="goToNext()" :disabled="!nextTab"
+                class="btn btn-primary btn-sm"
+                data-testid="btn-stage-footer-next">
+          Вперёд ›
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= STAGE 8: WARRANTY (#warranty) ================= -->
+  <div x-show="activeTab === '#warranty'" data-testid="stage-warranty-panel" class="stack-3">
+    <div class="card p-3">
+      <h2 class="section-title mb-3">Этап 8. Гарантия</h2>
+
+      {% if item.warranty_until %}
+        <div class="card card-nested p-3 mb-3">
+          <div class="text-xs text-muted">Гарантия действует до:</div>
+          <div class="font-bold text-lg text-primary">{{ item.warranty_until }}</div>
+          <div class="text-sm text-accent mt-1">
+            Осталось дней: <strong>{{ item.warranty_days_left }}</strong>
+          </div>
+        </div>
+
+        {% if item.status == 'SOLD' or item.status == 'IN_WARRANTY' %}
+          <form method="post" action="/api/stock/{{ item.code }}/return" onsubmit="return confirm('Оформить возврат по гарантии?')">
+            <button type="submit" class="btn btn-secondary btn-sm" data-testid="btn-warranty-return">
+              Оформить возврат по гарантии
+            </button>
+          </form>
+        {% endif %}
+      {% else %}
+        <div class="p-3 text-muted bg-surface rounded text-sm">
+          Для этого предмета гарантия не указана (срок гарантии: пусто).
+        </div>
+      {% endif %}
+
+      <!-- Stage 8 Footer Navigation -->
+      <div class="stepper-nav-bar stage-footer-nav mt-3">
+        <button type="button" @click="goToPrev()" :disabled="!prevTab"
+                class="btn btn-secondary btn-sm"
+                data-testid="btn-stage-footer-prev">
+          ‹ Вернуться
+        </button>
+
+        <div class="stepper-indicator-text">
+          <span>Этап <span x-text="currentStageNum"></span>/<span x-text="stages.length"></span>:</span> <span x-text="currentStageName"></span>
+        </div>
+
+        <a href="/ui/stock" class="btn btn-primary btn-sm"
+           data-testid="btn-stage-footer-finish">
+          ✓ На склад
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dispose modal -->
+  <div id="dispose-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3 class="modal-title text-danger">Утилизировать предмет #{{ item.code }}?</h3>
+      <p class="text-xs text-muted mb-3">Предмет будет перемещён в архив как утилизированный.</p>
+      <div class="row-actions">
+        <button type="button" onclick="document.getElementById('dispose-modal').classList.add('hidden')" class="btn btn-secondary">Отмена</button>
+        <form method="post" action="/api/stock/{{ item.code }}/dispose" class="inline-form">
+          <button type="submit" class="btn btn-danger">Утилизировать</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete preview modal -->
+  <div id="delete-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3 class="modal-title text-danger">Удалить предмет #{{ item.code }}?</h3>
+      <p class="text-xs text-muted mb-3">Это действие удалит предмет, фото и снимет все активные объявления.</p>
+      <div class="row-actions">
+        <button onclick="document.getElementById('delete-modal').classList.add('hidden')" class="btn btn-secondary">Отмена</button>
+        <button onclick="confirmDeleteItem('{{ item.code }}')" class="btn btn-danger">Удалить навсегда</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function handleUnpublishSubmit(e, form) {
+    if (!confirm('Снять объявление с площадки?')) {
+      e.preventDefault();
+      return false;
+    }
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('btn-busy');
+      btn.title = 'Снятие выполняется...';
+      btn.innerHTML = '<svg class="spin-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>';
+    }
+    return true;
+  }
+
+  function confirmDeleteItem(code) {
+    const btn = document.querySelector('#delete-modal .btn-danger');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="inline-flex items-center gap-1"><svg class="spin-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg> Снятие с площадок...</span>';
+    }
+    fetch('/api/stock/' + code + '?confirm_listings=true&confirm_deals=true', {
+      method: 'DELETE',
+      credentials: 'same-origin'
+    }).then(async r => {
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        document.getElementById('delete-modal').classList.add('hidden');
+        if (btn) {
+          btn.disabled = false;
+          btn.innerText = 'Удалить навсегда';
+        }
+        alert(data.detail || 'Не удалось удалить предмет');
+        return;
+      }
+      window.location.href = '/ui/stock?notice=deleted';
+    }).catch(err => {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = 'Удалить навсегда';
+      }
+      alert('Ошибка при удалении: ' + err);
+    });
+  }
+
+  // Auto-refresh if any listing is currently in UPDATING state
+  (function() {
+    const hasUpdating = document.body.innerText.includes('СНЯТИЕ...') || document.body.innerText.includes('UPDATING');
+    if (hasUpdating) {
+      setTimeout(function() {
+        window.location.reload();
+      }, 4000);
+    }
+  })();
+</script>
+{% endblock %}

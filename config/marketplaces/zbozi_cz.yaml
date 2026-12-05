@@ -1,0 +1,36 @@
+# Zboží.cz — Czech shop aggregator (new offers). Price step only.
+# Search is the public JSON API GET /api/v2/search (no key). Prices in the
+# payload are haléře; the connector stores minPrice/100 as CZK «cena od».
+# A generic query may answer status 301 with a category redirect and no
+# documents — that is an empty result, not a parse failure.
+# Live-verified 2026-11-28: query «gigabyte b650» → HTTP 200, type product.
+key: zbozi_cz
+title: Zboží.cz
+country: CZ
+lang: cs
+currency: CZK
+access_mode: DIRECT
+base_url: "https://www.zbozi.cz"
+canary_query: "gigabyte b650"
+search_mode: json
+auth:
+  type: none
+  secret_ref: ""
+capabilities:
+  search: true
+  post: false
+  edit: false
+  archive: false
+  relist: false
+  messaging: false
+  # Shop catalog, not a classified to clone. The listing picker skips it.
+  new_offers: true
+  max_photos: 0
+  max_title_len: 200
+  max_body_len: 0
+routes:
+  search: "/api/v2/search"
+selectors: {}
+rate_limits:
+  requests_per_minute: 20
+  min_delay_seconds: 1

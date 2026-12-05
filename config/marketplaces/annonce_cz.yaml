@@ -1,0 +1,177 @@
+key: annonce_cz
+title: Annonce.cz
+country: CZ
+lang: cs
+currency: CZK
+access_mode: DIRECT
+search_mode: html
+base_url: "https://www.annonce.cz"
+canary_query: "notebook"
+auth:
+  type: none
+  secret_ref: ""
+rate_limits:
+  requests_per_minute: 20
+  min_delay_seconds: 2
+capabilities:
+  search: true
+  post: true
+  edit: true
+  archive: true
+  relist: true
+  category_auto_detect: true
+  has_delivery_fields: false
+  max_photos: 10
+  max_title_len: 60
+  max_body_len: 4000
+  allows_generative_photos: false
+  delivery_options:
+    - pickup
+    - post
+    - zasilkovna
+    - courier
+  payment_options:
+    - cash
+    - bank_transfer
+    - cod
+selectors:
+  search_result: ".ext-item"
+  price: "strong.mini-sticker"
+  title: "h2 a.clickable"
+  date: ".ad-date"
+routes:
+  search: "/vsechny-inzeraty$18-filter.html"
+  search_params:
+    query: "q"
+    min_price: "price_from"
+    max_price: "price_to"
+category_tree:
+  - top: pocitace
+    label: "Počítače a software"
+    subs:
+      - "Notebooky, netbooky"
+      - "PC sestavy"
+      - "Herní konzole"
+      - "Tablety a čtečky"
+      - "Apple - MacBook, iMac atp."
+      - "Harddisky, CD a DVD mechaniky"
+      - "Paměti"
+      - "Grafické karty"
+      - "Procesory"
+      - "Základní desky"
+      - "Zvukové karty"
+      - "Tiskárny, plotry, skenery"
+      - "Monitory a LCD"
+      - "Software a hry"
+      - "Příslušenství"
+      - "Ostatní"
+
+  - top: elektronika
+    label: "Elektronika a audio/video"
+    subs:
+      - "Audio/video technika"
+      - "Sluchátka a reproduktory"
+      - "Zesilovače a receivery"
+      - "Televize a projektory"
+      - "Bílé zboží a domácí elektro"
+      - "Fotoaparáty a videokamery"
+      - "Objektivy a blesky"
+      - "Ostatní elektro"
+
+  - top: mobily
+    label: "Mobily a GPS"
+    subs:
+      - "Mobilní telefony"
+      - "Apple iPhone"
+      - "Samsung"
+      - "Chytré hodinky"
+      - "Příslušenství k mobilům"
+      - "GPS navigace"
+      - "Ostatní"
+
+  - top: dum-byt
+    label: "Dům, byt a zahrada"
+    subs:
+      - "Nábytek"
+      - "Stoly a židle"
+      - "Sedací soupravy"
+      - "Postele a matrace"
+      - "Skříně a komody"
+      - "Kuchyně"
+      - "Nářadí a stroje"
+      - "Zahrada"
+      - "Ostatní"
+
+  - top: sport
+    label: "Sport a volný čas"
+    subs:
+      - "Kola a cyklistika"
+      - "Koloběžky"
+      - "Fitness"
+      - "Zimní sporty"
+      - "Vodní sporty"
+      - "Hudební nástroje"
+      - "Ostatní sport"
+
+  - top: deti
+    label: "Dětský bazar"
+    subs:
+      - "Kočárky"
+      - "Autosedačky"
+      - "Hračky"
+      - "Dětský nábytek"
+      - "Dětské oblečení a obuv"
+      - "Ostatní"
+
+  - top: obleceni
+    label: "Oblečení, obuv a doplňky"
+    subs:
+      - "Pánské oblečení"
+      - "Dámské oblečení"
+      - "Obuv"
+      - "Hodinky a šperky"
+      - "Módní doplňky"
+      - "Ostatní"
+
+  - top: knihy
+    label: "Knihy, hudba a filmy"
+    subs:
+      - "Knihy a učebnice"
+      - "Časopisy"
+      - "Hudba na CD a DVD"
+      - "Vinyly a LP"
+      - "Ostatní"
+
+  - top: auto-moto
+    label: "Automobily a motocykly"
+    subs:
+      - "Osobní automobily"
+      - "Motocykly a skútry"
+      - "Náhradní díly"
+      - "Pneumatiky a disky"
+      - "Autodoplňky"
+      - "Ostatní"
+
+  - top: ostatni
+    label: "Ostatní inzerce"
+    subs:
+      - "Sběratelství a starožitnosti"
+      - "Umění"
+      - "Všechno ostatní"
+
+media:
+  max_photos: 10
+  min_width: 800
+  min_height: 600
+  max_width: 4000
+  max_height: 4000
+  aspect_preferred: "4:3"
+  min_file_bytes: 1024
+  max_file_bytes: 41943040  # 40960 kB (Annonce.cz form limit)
+  upload_max_dimension: 8192
+  upload_max_file_bytes: 20971520
+  formats:
+    - JPEG
+    - PNG
+  source_url: "https://www.annonce.cz/vytvorit-inzerat/obsah-inzeratu/"
+  verified_at: "2026-12-05"

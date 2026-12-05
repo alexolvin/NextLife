@@ -1,0 +1,695 @@
+{# ТЗ «Склад» §3.3, §5.3, §5.4: фото, слайдер, Image AI, управление порядком #}
+{% set missing_src = "data:image/svg+xml;utf8," ~ "<svg xmlns='http://www.w3.org/2000/svg' width='480' height='360'><rect width='100%25' height='100%25' fill='%23e9ecef'/><text x='50%25' y='54%25' font-size='24' text-anchor='middle' fill='%236c757d'>файл не найден</text></svg>" %}
+{% set role_labels = {'PUBLISH': '', 'PROCESSED': '', 'DEFECT': 'Дефект', 'ORIGINAL': 'Оригинал'} %}
+
+<div class="card card-nested p-3" id="gallery-card">
+  <div class="stack-3">
+  <div class="row between">
+    <div class="card-title">Фотогалерея ({{ photos|length }}/8)</div>
+    <span class="fs-xs text-muted">{{ photos|length }} из 8 фото</span>
+  </div>
+
+  {% if photos|length >= 8 %}
+  <div class="alert alert-info text-xs py-2 px-3 mt-1" data-testid="photo-limit-notice">
+    📌 Достигнут лимит 8 фотографий для товара. Удалите ненужные снимки для добавления новых.
+  </div>
+  {% endif %}
+
+  {% if photos and photos|length > 0 %}
+  <div class="slider-container" id="main-slider" data-testid="photo-slider">
+    <button type="button" class="slider-arrow slider-prev" id="btn-slider-prev" onclick="changeSlide(-1)" aria-label="Предыдущее фото" data-testid="slider-prev">‹</button>
+    <img id="slider-main-img" class="slider-img cursor-pointer" src="{{ photos[0].url or missing_src }}" alt="Предпросмотр фото" data-testid="slider-current-image" onclick="openActiveLightbox(this.src)" title="Нажмите для полноэкранного просмотра">
+    <button type="button" class="slider-arrow slider-next" id="btn-slider-next" onclick="changeSlide(1)" aria-label="Следующее фото" data-testid="slider-next">›</button>
+    <button type="button" class="slider-fullscreen-btn" id="btn-slider-fullscreen" onclick="openActiveLightbox()" title="Полноэкранный просмотр" aria-label="Полноэкранный просмотр" data-testid="btn-open-fullscreen">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 3 21 3 21 9"></polyline>
+        <polyline points="9 21 3 21 3 15"></polyline>
+        <line x1="21" y1="3" x2="14" y2="10"></line>
+        <line x1="3" y1="21" x2="10" y2="14"></line>
+      </svg>
+    </button>
+    <span class="slider-counter" id="slider-counter" data-testid="slider-counter">1 / {{ photos|length }}</span>
+    <span class="slider-role-tag badge badge-active {% if not role_labels.get(photos[0].role) %}hidden{% endif %}" id="slider-role-tag" data-testid="slider-role">{{ role_labels.get(photos[0].role, '') }}</span>
+  </div>
+
+  <!-- Thumbnails strip with drag-and-drop and touch controls -->
+  <div class="thumb-strip" id="thumb-strip" data-testid="slider-thumbnails">
+    {% for photo in photos %}
+    <div class="thumb-card {% if loop.first %}active{% endif %}" id="thumb-item-{{ loop.index0 }}" onclick="selectSlide({{ loop.index0 }})" data-url="{{ photo.url }}" data-role="{{ photo.role }}" data-id="{{ photo.display_id or photo.id }}" data-testid="thumb-item-{{ loop.index0 }}" draggable="true" ondragstart="handleThumbDragStart(event, {{ loop.index0 }})" ondragover="handleThumbDragOver(event)" ondrop="handleThumbDrop(event, {{ loop.index0 }})" ondragend="handleThumbDragEnd(event)" title="Перетащите или используйте стрелки для изменения порядка">
+      {% if photo.broken %}
+      <div class="thumb-broken" data-testid="photo-broken-mark" title="Файл фото не найден">🚫 файл не найден</div>
+      {% else %}
+      <img src="{{ photo.url }}" alt="Миниатюра {{ loop.index }}">
+      {% endif %}
+      {% if loop.first %}
+      <span class="thumb-cover-badge" data-testid="photo-cover-mark" title="Главное фото">1★</span>
+      {% else %}
+      <span class="thumb-num-badge" data-testid="photo-num-{{ loop.index0 }}" title="Позиция {{ loop.index }}">{{ loop.index }}</span>
+      {% endif %}
+      {% if photo.ai %}
+      <span class="thumb-ai-badge" data-testid="photo-ai-mark" title="Изображение изменено генеративно">AI</span>
+      {% endif %}
+      {% if photo.id %}
+      <form method="POST" action="/ui/items/{{ item.code }}/photos/{{ photo.id }}/delete" onsubmit="event.stopPropagation(); return confirm('Удалить эту фотографию?');">
+        <button type="submit" class="thumb-del-btn" title="Удалить фото" aria-label="Удалить фото {{ loop.index }}" data-testid="btn-delete-photo-{{ loop.index0 }}">&times;</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  {# Действия над активным фото (§5.4) #}
+  <div class="stack-2" data-testid="photo-ops" data-code="{{ item.code }}">
+    <div class="flex flex-col gap-2" id="photo-ops-buttons">
+      <div class="row tight items-center">
+        <!-- Move Left in order (←) -->
+        <form method="POST" data-op="move" data-dir="prev">
+          <input type="hidden" name="dir" value="prev">
+          <button type="button" class="btn btn-sm btn-secondary btn-inline btn-icon" onclick="moveCurrentSlide(-1)" title="Сдвинуть фото левее" aria-label="Сдвинуть фото влево" data-testid="btn-op-move-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+          </button>
+        </form>
+
+        <!-- Move Right in order (→) -->
+        <form method="POST" data-op="move" data-dir="next">
+          <input type="hidden" name="dir" value="next">
+          <button type="button" class="btn btn-sm btn-secondary btn-inline btn-icon" onclick="moveCurrentSlide(1)" title="Сдвинуть фото правее" aria-label="Сдвинуть фото вправо" data-testid="btn-op-move-right">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+        </form>
+
+        <!-- Cover / Make Main (⭐️ На 1-е место) -->
+        <form method="POST" data-op="cover" onsubmit="event.preventDefault(); moveActiveToCover();">
+          <button type="button" class="btn btn-sm btn-secondary btn-inline" onclick="moveActiveToCover()" title="Сделать главным (переместить на 1-е место)" data-testid="btn-op-cover">⭐️ На 1-е место</button>
+        </form>
+      </div>
+
+      <div class="row tight items-center">
+        <!-- Rotate Left (⟲ 90°) -->
+        <form method="POST" data-op="rotate" data-degrees="-90">
+          <input type="hidden" name="degrees" value="-90">
+          <button type="submit" class="btn btn-sm btn-secondary btn-inline btn-icon" title="Повернуть влево 90°" aria-label="Повернуть влево 90°" data-testid="btn-op-rotate-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <polyline points="3 3 3 8 8 8"></polyline>
+            </svg>
+          </button>
+        </form>
+
+        <!-- Rotate Right (⟳ 90°) -->
+        <form method="POST" data-op="rotate" data-degrees="90">
+          <input type="hidden" name="degrees" value="90">
+          <button type="submit" class="btn btn-sm btn-secondary btn-inline btn-icon" title="Повернуть вправо 90°" aria-label="Повернуть вправо 90°" data-testid="btn-op-rotate">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path>
+              <polyline points="21 3 21 8 16 8"></polyline>
+            </svg>
+          </button>
+        </form>
+
+        <!-- Undo / Revert (↩ Вернуть) -->
+        <form method="POST" data-op="undo">
+          <button type="submit" class="btn btn-sm btn-secondary btn-inline btn-icon" title="Вернуть исходную версию" aria-label="Вернуть исходную версию" data-testid="btn-op-undo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 14 4 9 9 4"></polyline>
+              <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {# Подсказки по качеству после загрузки #}
+  {% set hint_photos = photos | selectattr("hints") | list %}
+  {% if hint_photos %}
+  <div class="info-box info-box-amber" data-testid="quality-hints">
+    <div class="fs-sm fw-semibold">💡 Подсказки по качеству:</div>
+    <div class="fs-xs">
+      {% for photo in hint_photos %}
+      <div>Фото {{ loop.index1 }}: {% for hint in photo.hints %}{{ hint }}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty empty-sm">
+    📷 Нет загруженных фотографий для этого предмета.<br>
+    Загрузите снимки через камеру или файл ниже.
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+<!-- Upload form (§5.3: Снять камерой и Загрузить из галереи) -->
+<div class="card card-nested p-3 mt-3" data-testid="photo-upload-section">
+  <div class="card-title">Добавить фотографии</div>
+  <div class="row-center gap-2 mb-3 flex-wrap">
+    {% if photos|length >= 8 %}
+    <div class="alert alert-neutral w-full text-xs" data-testid="upload-limit-badge">
+      Лимит 8 фотографий исчерпан. Для загрузки новых сначала удалите ненужные снимки.
+    </div>
+    {% else %}
+    <label class="btn btn-primary cursor-pointer row-center gap-2" data-testid="btn-upload-camera">
+      📸 Снять на камеру
+      <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleDirectUpload(this.files, 'ORIGINAL')">
+    </label>
+    <label class="btn btn-secondary cursor-pointer row-center gap-2" data-testid="btn-upload-gallery">
+      🖼 Загрузить из галереи
+      <input type="file" accept="image/*" multiple class="hidden" onchange="handleDirectUpload(this.files, 'ORIGINAL')">
+    </label>
+    {% endif %}
+  </div>
+
+  {% set upl = get_photo_upload_limits() if get_photo_upload_limits is defined else {} %}
+  {% if upl %}
+  <div class="text-xs text-muted mb-2" data-testid="photo-upload-requirements">
+    Требования площадок: не менее {{ upl.min_long_side }}×{{ upl.min_short_side }} px, до {{ upl.max_dimension }} px, до {{ (upl.max_file_bytes / 1048576) | int }} МБ.
+  </div>
+  {% endif %}
+
+  <!-- Animated Progress Bar Container -->
+  <div id="upload-progress-box" class="card card-nested p-3 mt-2 hidden" data-testid="upload-progress-box">
+    <div class="row-between text-xs mb-1">
+      <span id="upload-progress-text" class="font-bold">Загружено 0 из 0</span>
+      <span id="upload-progress-percent" class="font-bold text-accent">0%</span>
+    </div>
+    <div class="progress-track">
+      <div id="upload-progress-bar" class="progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- Error Message Banner -->
+  <div id="upload-error-box" class="toast toast-danger mt-2 hidden" data-testid="upload-error-box">
+    <div class="toast-body"><strong>Ошибка загрузки:</strong> <span id="upload-error-message"></span></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const MISSING_SRC = "{{ missing_src }}";
+  const UPLOAD_LIMITS = {{ (get_photo_upload_limits() if get_photo_upload_limits is defined else {}) | tojson }};
+  let photos = [
+    {% for photo in photos %}
+    { url: "{{ photo.url }}", role: "{{ photo.role }}", label: "{{ role_labels.get(photo.role, 'Фото') }}", display_id: "{{ photo.display_id or photo.id }}", broken: {{ 'true' if photo.broken else 'false' }}, is_cover: {{ 'true' if photo.is_cover else 'false' }} },
+    {% endfor %}
+  ];
+  const itemCode = "{{ item.code }}";
+  let currentIndex = 0;
+  let draggedIndex = null;
+
+  // Restore focus to moved/active photo if specified via URL or sessionStorage
+  const urlParams = new URLSearchParams(window.location.search);
+  const activeParam = urlParams.get('active_photo');
+  if (activeParam) {
+    const idx = photos.findIndex(p => p.display_id === activeParam || p.id === activeParam);
+    if (idx !== -1) currentIndex = idx;
+  } else {
+    try {
+      const savedActiveId = sessionStorage.getItem('gallery_active_id_' + itemCode);
+      if (savedActiveId) {
+        const idx = photos.findIndex(p => p.display_id === savedActiveId);
+        if (idx !== -1) currentIndex = idx;
+      }
+    } catch(e) {}
+  }
+
+  function updateOpButtons() {
+    const cur = photos[currentIndex];
+    if (!cur) return;
+    const base = '/ui/items/' + itemCode + '/photos/' + (cur.display_id || '');
+    document.querySelectorAll('#photo-ops-buttons form').forEach((form) => {
+      let action = base + '/' + form.dataset.op;
+      if (form.dataset.degrees) {
+        action += '?degrees=' + encodeURIComponent(form.dataset.degrees);
+      }
+      if (form.dataset.dir) {
+        action += '?dir=' + encodeURIComponent(form.dataset.dir);
+      }
+      form.action = action;
+      const btn = form.querySelector('button');
+      if (btn) btn.disabled = cur.broken;
+    });
+  }
+
+  window.selectSlide = function(idx) {
+    if (photos.length === 0) return;
+    currentIndex = (idx + photos.length) % photos.length;
+    try {
+      if (photos[currentIndex]) {
+        sessionStorage.setItem('gallery_active_id_' + itemCode, photos[currentIndex].display_id);
+      }
+    } catch(e) {}
+    updateSliderUI();
+  };
+
+  window.changeSlide = function(delta) {
+    if (photos.length === 0) return;
+    currentIndex = (currentIndex + delta + photos.length) % photos.length;
+    try {
+      if (photos[currentIndex]) {
+        sessionStorage.setItem('gallery_active_id_' + itemCode, photos[currentIndex].display_id);
+      }
+    } catch(e) {}
+    updateSliderUI();
+  };
+
+  // Fullscreen Lightbox integration
+  window.openGalleryLightbox = function(src) {
+    if (photos.length === 0) return;
+    const validPhotos = photos.filter(p => !p.broken && p.url);
+    if (validPhotos.length === 0) return;
+
+    if (typeof currentGalleryImages !== 'undefined') {
+      currentGalleryImages = validPhotos.map(p => p.url);
+      const targetSrc = src || (photos[currentIndex] ? photos[currentIndex].url : validPhotos[0].url);
+      currentGalleryIndex = currentGalleryImages.findIndex(u => u === targetSrc || (targetSrc && targetSrc.endsWith(u)) || (u && u.endsWith(targetSrc)));
+      if (currentGalleryIndex === -1) currentGalleryIndex = currentIndex < currentGalleryImages.length ? currentIndex : 0;
+
+      if (typeof renderLightboxThumbnails === 'function') renderLightboxThumbnails();
+      if (typeof updateLightboxDisplay === 'function') updateLightboxDisplay();
+    }
+    const lb = document.getElementById('lightbox');
+    if (lb) lb.style.display = 'flex';
+  };
+  window.openActiveLightbox = window.openGalleryLightbox;
+
+  window.syncGalleryFromLightbox = function(curUrl) {
+    if (!curUrl || photos.length === 0) return;
+    const foundIdx = photos.findIndex(p => p.url === curUrl || (p.url && curUrl.endsWith(p.url)) || (curUrl && p.url.endsWith(curUrl)));
+    if (foundIdx !== -1 && foundIdx !== currentIndex) {
+      currentIndex = foundIdx;
+      updateSliderUI();
+    }
+  };
+
+  function updateSliderUI() {
+    const mainImg = document.getElementById('slider-main-img');
+    const counter = document.getElementById('slider-counter');
+    const roleTag = document.getElementById('slider-role-tag');
+    if (!mainImg || photos.length === 0) return;
+
+    const cur = photos[currentIndex];
+    mainImg.src = cur.url || MISSING_SRC;
+    if (counter) counter.textContent = (currentIndex + 1) + ' / ' + photos.length;
+    if (roleTag) {
+      if (cur.label) {
+        roleTag.textContent = cur.label;
+        roleTag.classList.remove('hidden');
+        if (cur.role === 'DEFECT') {
+          roleTag.className = 'slider-role-tag badge badge-defect';
+        } else {
+          roleTag.className = 'slider-role-tag badge badge-active';
+        }
+      } else {
+        roleTag.textContent = '';
+        roleTag.classList.add('hidden');
+      }
+    }
+
+    document.querySelectorAll('.thumb-card').forEach((el, i) => {
+      if (i === currentIndex) {
+        el.classList.add('active');
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      } else {
+        el.classList.remove('active');
+      }
+    });
+    updateOpButtons();
+  }
+
+  updateSliderUI();
+
+  function refreshThumbStripDOM() {
+    const strip = document.getElementById('thumb-strip');
+    if (!strip) return;
+    photos.forEach((p, idx) => {
+      const card = strip.querySelector(`.thumb-card[data-id="${p.display_id}"]`);
+      if (card) {
+        card.id = 'thumb-item-' + idx;
+        card.setAttribute('data-testid', 'thumb-item-' + idx);
+        card.onclick = function() { selectSlide(idx); };
+        card.ondragstart = function(e) { handleThumbDragStart(e, idx); };
+        card.ondrop = function(e) { handleThumbDrop(e, idx); };
+
+        // Update badge: 1 · Главное for first, number for rest
+        const oldCover = card.querySelector('.thumb-cover-badge');
+        const oldNum = card.querySelector('.thumb-num-badge');
+        if (oldCover) oldCover.remove();
+        if (oldNum) oldNum.remove();
+
+        if (idx === 0) {
+          const mark = document.createElement('span');
+          mark.className = 'thumb-cover-badge';
+          mark.setAttribute('data-testid', 'photo-cover-mark');
+          mark.setAttribute('title', 'Главное фото');
+          mark.textContent = '1★';
+          card.appendChild(mark);
+        } else {
+          const num = document.createElement('span');
+          num.className = 'thumb-num-badge';
+          num.setAttribute('data-testid', 'photo-num-' + idx);
+          num.setAttribute('title', 'Позиция ' + (idx + 1));
+          num.textContent = (idx + 1);
+          card.appendChild(num);
+        }
+
+        // Update move buttons state
+        const btnLeft = card.querySelector('.thumb-move-left');
+        const btnRight = card.querySelector('.thumb-move-right');
+        if (btnLeft) {
+          btnLeft.className = 'thumb-move-btn thumb-move-left ' + (idx === 0 ? 'disabled' : '');
+          btnLeft.onclick = function(e) { e.stopPropagation(); moveSlideAt(idx, -1); };
+        }
+        if (btnRight) {
+          btnRight.className = 'thumb-move-btn thumb-move-right ' + (idx === photos.length - 1 ? 'disabled' : '');
+          btnRight.onclick = function(e) { e.stopPropagation(); moveSlideAt(idx, 1); };
+        }
+
+        strip.appendChild(card);
+      }
+    });
+    initTouchDrag();
+  }
+
+  // Move slide directly by index and direction (thumb buttons)
+  window.moveSlideAt = async function(idx, dir) {
+    if (photos.length <= 1) return;
+    const newIdx = idx + dir;
+    if (newIdx < 0 || newIdx >= photos.length) return;
+
+    const item = photos.splice(idx, 1)[0];
+    photos.splice(newIdx, 0, item);
+    currentIndex = newIdx;
+
+    photos.forEach((p, i) => { p.is_cover = (i === 0); });
+
+    try {
+      sessionStorage.setItem('gallery_active_id_' + itemCode, item.display_id);
+    } catch(e) {}
+
+    refreshThumbStripDOM();
+    updateSliderUI();
+    await savePhotoOrder(false);
+  };
+
+  // Move active slide to first place (making it the main cover photo)
+  window.moveActiveToCover = async function() {
+    if (currentIndex <= 0 || photos.length === 0) return;
+    const item = photos.splice(currentIndex, 1)[0];
+    photos.unshift(item);
+    currentIndex = 0;
+
+    photos.forEach((p, i) => { p.is_cover = (i === 0); });
+
+    try {
+      sessionStorage.setItem('gallery_active_id_' + itemCode, item.display_id);
+    } catch(e) {}
+
+    refreshThumbStripDOM();
+    updateSliderUI();
+    await savePhotoOrder(false);
+  };
+
+  // Move slide in order (buttons) without full page reload, maintaining focus
+  window.moveCurrentSlide = async function(dir) {
+    if (photos.length <= 1) return;
+    const newIdx = currentIndex + dir;
+    if (newIdx < 0 || newIdx >= photos.length) return;
+
+    // Swap in array
+    const temp = photos[currentIndex];
+    photos[currentIndex] = photos[newIdx];
+    photos[newIdx] = temp;
+    currentIndex = newIdx;
+
+    photos.forEach((p, i) => { p.is_cover = (i === 0); });
+
+    try {
+      sessionStorage.setItem('gallery_active_id_' + itemCode, temp.display_id);
+    } catch(e) {}
+
+    refreshThumbStripDOM();
+    updateSliderUI();
+
+    await savePhotoOrder(false);
+  };
+
+  // Drag and Drop for Thumbnails
+  window.handleThumbDragStart = function(e, idx) {
+    draggedIndex = idx;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', idx);
+    const card = document.getElementById('thumb-item-' + idx);
+    if (card) card.classList.add('dragging');
+  };
+
+  window.handleThumbDragOver = function(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const card = e.currentTarget;
+    if (card && !card.classList.contains('drag-over')) {
+      card.classList.add('drag-over');
+    }
+  };
+
+  window.handleThumbDrop = async function(e, targetIdx) {
+    e.preventDefault();
+    document.querySelectorAll('.thumb-card').forEach(el => el.classList.remove('drag-over', 'dragging'));
+    if (draggedIndex === null || draggedIndex === targetIdx) return;
+
+    const movedItem = photos.splice(draggedIndex, 1)[0];
+    photos.splice(targetIdx, 0, movedItem);
+    currentIndex = targetIdx;
+    draggedIndex = null;
+
+    try {
+      sessionStorage.setItem('gallery_active_id_' + itemCode, movedItem.display_id);
+    } catch(e) {}
+
+    refreshThumbStripDOM();
+    updateSliderUI();
+
+    await savePhotoOrder(false);
+  };
+
+  window.handleThumbDragEnd = function(e) {
+    document.querySelectorAll('.thumb-card').forEach(el => el.classList.remove('drag-over', 'dragging'));
+    draggedIndex = null;
+  };
+
+  async function savePhotoOrder(shouldReload = false) {
+    const order = photos.map(p => p.display_id).filter(Boolean);
+    try {
+      const res = await fetch(`/api/items/${itemCode}/photos/reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order: order })
+      });
+      if (!res.ok) {
+        alert('Не удалось сохранить новый порядок фотографий');
+      } else if (shouldReload) {
+        window.location.reload();
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Ошибка соединения при изменении порядка');
+    }
+  }
+
+  // Set as Cover and automatically move to first place (index 0)
+  window.setCoverSlide = async function(e) {
+    if (e) e.preventDefault();
+    await moveActiveToCover();
+  };
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchCardIdx = null;
+
+  function initTouchDrag() {
+    const strip = document.getElementById('thumb-strip');
+    if (!strip) return;
+    strip.querySelectorAll('.thumb-card').forEach((card, idx) => {
+      card.ontouchstart = function(e) {
+        if (e.target.closest('.thumb-move-btn') || e.target.closest('.thumb-del-btn')) return;
+        touchCardIdx = idx;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      };
+      card.ontouchend = function(e) {
+        if (touchCardIdx === null) return;
+        const diffX = e.changedTouches[0].clientX - touchStartX;
+        const diffY = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(diffX) > 30 && Math.abs(diffX) > Math.abs(diffY)) {
+          if (diffX < 0 && touchCardIdx < photos.length - 1) {
+            moveSlideAt(touchCardIdx, 1);
+          } else if (diffX > 0 && touchCardIdx > 0) {
+            moveSlideAt(touchCardIdx, -1);
+          }
+        }
+        touchCardIdx = null;
+      };
+    });
+  }
+  initTouchDrag();
+
+  // Upload handler with live animated progress bar and descriptive error handling
+  window.handleDirectUpload = async function(files, role) {
+    if (!files || files.length === 0) return;
+    if (photos.length >= 8) {
+      alert('Лимит 8 фотографий для товара уже достигнут.');
+      return;
+    }
+    if (photos.length + files.length > 8) {
+      const allowed = 8 - photos.length;
+      alert('Превышение лимита: у товара уже ' + photos.length + ' фото, можно добавить не более ' + allowed + '.');
+      return;
+    }
+    if (!files || files.length === 0) return;
+    const total = files.length;
+    const progressBox = document.getElementById('upload-progress-box');
+    const progressText = document.getElementById('upload-progress-text');
+    const progressPercent = document.getElementById('upload-progress-percent');
+    const progressBar = document.getElementById('upload-progress-bar');
+    const errorBox = document.getElementById('upload-error-box');
+    const errorMsg = document.getElementById('upload-error-message');
+
+    if (errorBox) {
+      errorBox.classList.add('hidden');
+      errorBox.style.display = 'none';
+    }
+    if (progressBox) {
+      progressBox.classList.remove('hidden');
+      progressBox.style.display = 'block';
+    }
+
+    function showUploadError(message) {
+      if (progressBox) {
+        progressBox.classList.add('hidden');
+        progressBox.style.display = 'none';
+      }
+      if (errorBox && errorMsg) {
+        errorMsg.textContent = message;
+        errorBox.classList.remove('hidden');
+        errorBox.style.display = 'block';
+      }
+    }
+
+    function validateClientFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!UPLOAD_LIMITS || !UPLOAD_LIMITS.min_short_side) {
+          resolve();
+          return;
+        }
+        if (UPLOAD_LIMITS.min_file_bytes && file.size < UPLOAD_LIMITS.min_file_bytes) {
+          reject(new Error(`Файл "${file.name}" слишком маленький (${file.size} Б). Минимум: ${UPLOAD_LIMITS.min_file_bytes} Б.`));
+          return;
+        }
+        if (UPLOAD_LIMITS.max_file_bytes && file.size > UPLOAD_LIMITS.max_file_bytes) {
+          const mbActual = (file.size / (1024 * 1024)).toFixed(1);
+          const mbMax = (UPLOAD_LIMITS.max_file_bytes / (1024 * 1024)).toFixed(1);
+          reject(new Error(`Файл "${file.name}" слишком большой (${mbActual} МБ). Максимум: ${mbMax} МБ.`));
+          return;
+        }
+        const objUrl = URL.createObjectURL(file);
+        const probe = new Image();
+        probe.onload = function() {
+          const w = probe.naturalWidth || 0;
+          const h = probe.naturalHeight || 0;
+          URL.revokeObjectURL(objUrl);
+          if (!w || !h) {
+            resolve();
+            return;
+          }
+          const shortSide = Math.min(w, h);
+          const longSide = Math.max(w, h);
+          if (shortSide < UPLOAD_LIMITS.min_short_side || longSide < UPLOAD_LIMITS.min_long_side) {
+            reject(new Error(
+              `Файл "${file.name}": фото слишком маленькое (${w}×${h} px). ` +
+              `Требуется не менее ${UPLOAD_LIMITS.min_long_side}×${UPLOAD_LIMITS.min_short_side} px.`
+            ));
+            return;
+          }
+          if (UPLOAD_LIMITS.max_dimension && longSide > UPLOAD_LIMITS.max_dimension) {
+            reject(new Error(
+              `Файл "${file.name}": фото слишком большое (${w}×${h} px). ` +
+              `Максимум при загрузке: ${UPLOAD_LIMITS.max_dimension} px по длинной стороне.`
+            ));
+            return;
+          }
+          if (UPLOAD_LIMITS.process_max_dimension && longSide > UPLOAD_LIMITS.process_max_dimension) {
+            const scale = UPLOAD_LIMITS.process_max_dimension / longSide;
+            const procShort = Math.floor(shortSide * scale);
+            const procLong = Math.floor(longSide * scale);
+            if (procShort < UPLOAD_LIMITS.min_short_side) {
+              reject(new Error(
+                `Файл "${file.name}": слишком вытянутое фото (${w}×${h} px), после сжатия до ` +
+                `${UPLOAD_LIMITS.process_max_dimension} px станет ${procLong}×${procShort} px, ` +
+                `меньше минимума ${UPLOAD_LIMITS.min_long_side}×${UPLOAD_LIMITS.min_short_side} px.`
+              ));
+              return;
+            }
+          }
+          resolve();
+        };
+        probe.onerror = function() {
+          URL.revokeObjectURL(objUrl);
+          resolve();
+        };
+        probe.src = objUrl;
+      });
+    }
+
+    function setProgress(done, total) {
+      const pct = Math.round((done / total) * 100);
+      if (progressText) progressText.textContent = `Загружено ${done} из ${total}`;
+      if (progressPercent) progressPercent.textContent = `${pct}%`;
+      if (progressBar) progressBar.style.width = `${pct}%`;
+    }
+
+    setProgress(0, total);
+
+    let uploaded = 0;
+    for (let i = 0; i < total; i++) {
+      const file = files[i];
+      try {
+        await validateClientFile(file);
+        const formData = new FormData();
+        formData.append('files', file);
+        formData.append('role', role || 'ORIGINAL');
+
+        const res = await fetch(`/api/items/${itemCode}/photos`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!res.ok) {
+          let reason = res.statusText;
+          try {
+            const data = await res.json();
+            if (data && data.detail) reason = data.detail;
+          } catch (_) {}
+          throw new Error(`Файл "${file.name}": ${reason} (код ${res.status})`);
+        }
+        uploaded++;
+        setProgress(uploaded, total);
+      } catch (err) {
+        console.warn('Upload rejected:', err && err.message ? err.message : err);
+        showUploadError(err.message || 'Сбой сети или недоступность сервиса при передаче файла');
+        return;
+      }
+    }
+
+    if (progressText) progressText.textContent = `Загружено ${total} из ${total}. Обновление...`;
+    setTimeout(() => {
+      window.location.reload();
+    }, 400);
+  };
+})();
+</script>

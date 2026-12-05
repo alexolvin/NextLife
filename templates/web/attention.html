@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Внимание — NextLife{% endblock %}
+
+{% block content %}
+<div class="attention-page" data-testid="attention-screen">
+  <div class="page-head">
+    <h1>Внимание</h1>
+    {% if total_attention > 0 %}
+      <span class="badge badge-danger" data-testid="total-attention-badge">
+        {{ total_attention }} требует действий
+      </span>
+    {% endif %}
+  </div>
+
+  {% if not cards or total_attention == 0 %}
+    <div class="empty" data-testid="attention-empty">
+      <div class="empty-icon">✓</div>
+      <div class="empty-title">Всё спокойно</div>
+      <div class="empty-text">Нет задач, требующих вашего внимания.</div>
+    </div>
+  {% else %}
+    <div class="stack-tight">
+      {% for card in cards %}
+        {% set tone = 'danger' if card.order in (4, 5) else ('warning' if card.order in (2, 3, 8) else 'info') %}
+        <a href="{{ card.url }}" class="card list-row attention-row" data-testid="attention-card-{{ card.order }}">
+          <div class="list-row-thumb attention-icon-thumb">
+            <span>{{ card.icon }}</span>
+          </div>
+          <div class="list-row-body">
+            <div class="font-semibold text-sm">{{ card.title }}</div>
+          </div>
+          <div class="list-row-right">
+            <span class="badge badge-{{ tone }}" data-testid="attention-count-{{ card.order }}">
+              {{ card.count }}
+            </span>
+            <span class="btn btn-secondary btn-xs btn-icon">→</span>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

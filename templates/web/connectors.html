@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="connectors-page-container" data-testid="connectors-screen">
+  <div class="page-head">
+    <div>
+      <h1>Карта коннекторов NextLife</h1>
+      <p class="text-muted text-xs">Мониторинг состояния публикаций и доступности торговых площадок</p>
+    </div>
+    <div class="page-head-actions">
+      <form method="post" action="/ui/connectors/check" class="inline-form">
+        <button type="submit" class="btn btn-primary btn-sm" data-testid="btn-check-now">
+          ⟳ Проверить сейчас
+        </button>
+      </form>
+    </div>
+  </div>
+
+  {% if request.query_params.get('notice') == 'check_completed' %}
+    <div class="toast toast-success mb-3" data-testid="notice-check-done">
+      <span class="toast-icon">✓</span>
+      <div class="toast-body">Регулярная проверка коннекторов успешно завершена. Статусы актуализированы.</div>
+    </div>
+  {% endif %}
+
+  <!-- 1. РАБОТАЕТ -->
+  <div class="card p-3 mb-3">
+    <div class="row-between mb-2">
+      <h2 class="card-title text-success">
+        ✓ Работает ({{ working_list | length }})
+      </h2>
+      <span class="badge badge-success text-xs">Проверено live</span>
+    </div>
+    
+    {% if working_list %}
+      <div class="stack-tight">
+        {% for item in working_list %}
+          <div class="row-between p-2 rounded bg-base border-subtle flex-wrap gap-2" data-testid="connector-working-{{ item.platform_key }}">
+            <div>
+              <span class="font-bold text-sm">{{ item.title }}</span>
+              <span class="text-dim text-xs ml-2">Проверено: {{ item.last_checked_at }}</span>
+            </div>
+            <div>
+              <a href="{{ item.public_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs" data-testid="link-live-ad">
+                Живое объявление ↗
+              </a>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty py-2">
+        <div class="empty-text">Нет активных опубликованных объявлений.</div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- 2. НУЖНА ПОМОЩЬ ВЛАДЕЛЬЦА -->
+  <div class="card p-3 mb-3">
+    <div class="row-between mb-2">
+      <h2 class="card-title text-warning">
+        ⚠ Нужна помощь владельца ({{ owner_list | length }})
+      </h2>
+      <span class="badge badge-warning text-xs">Закрытый список</span>
+    </div>
+
+    {% if owner_list %}
+      <div class="stack-tight">
+        {% for item in owner_list %}
+          <div class="row-between p-2 rounded bg-base border-subtle flex-wrap gap-2" data-testid="connector-owner-{{ item.platform_key }}">
+            <div class="flex-1 min-w-0">
+              <div class="row-center gap-2">
+                <span class="font-bold text-sm">{{ loop.index }}. {{ item.title }}</span>
+                {% if item.owner_action_eta_minutes %}
+                  <span class="badge badge-warning text-xs">
+                    ~{{ item.owner_action_eta_minutes }} мин
+                  </span>
+                {% endif %}
+              </div>
+              <p class="text-muted text-xs mt-1">
+                {{ item.owner_action_text }}
+              </p>
+            </div>
+            <div>
+              <a href="/ui/connect?platform={{ item.platform_key }}" class="btn btn-primary btn-xs" data-testid="btn-auth-{{ item.platform_key }}">
+                🔑 Авторизоваться →
+              </a>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty py-2">
+        <div class="empty-text">Нет действий, требующих участия владельца.</div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- 3. НЕ РЕШЕНО АГЕНТОМ -->
+  <div class="card p-3 mb-3">
+    <div class="row-between mb-2">
+      <h2 class="card-title text-danger">
+        ⛔ Не решено агентом ({{ unresolved_list | length }})
+      </h2>
+      <span class="badge badge-danger text-xs">Технический долг</span>
+    </div>
+
+    {% if unresolved_list %}
+      <div class="stack-tight">
+        {% for item in unresolved_list %}
+          <div class="p-2 rounded bg-danger-light border-subtle mb-1">
+            <span class="font-bold text-sm">{{ item.title }}</span>
+            <div class="text-xs text-danger mt-1">{{ item.reason }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty py-2">
+        <div class="empty-text">Все технические вопросы решены.</div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- 4. ТОЛЬКО МОНИТОРИНГ -->
+  <div class="card p-3">
+    <div class="row-between mb-2">
+      <h2 class="card-title text-muted">
+        ℹ️ Только поиск и мониторинг ({{ search_only_list | length }})
+      </h2>
+      <span class="badge badge-neutral text-xs">Только поиск</span>
+    </div>
+
+    {% if search_only_list %}
+      <div class="stack-tight">
+        {% for item in search_only_list %}
+          <div class="row-between p-2 rounded bg-base border-subtle flex-wrap gap-2">
+            <div>
+              <span class="font-semibold text-sm">{{ item.title }}</span>
+              <span class="text-dim text-xs ml-2">Публикация не поддерживается площадкой</span>
+            </div>
+            <span class="badge badge-neutral text-xs">Парсер цен</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
