@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card p-3" data-testid="connectors-report">
+  <h1 class="page-title">Отчёт коннекторов</h1>
+  <pre class="font-mono text-xs whitespace-pre-wrap mt-2" data-testid="connectors-report-body">{{ report_text }}</pre>
+</div>
+{% endblock %}

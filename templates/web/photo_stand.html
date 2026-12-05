@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Фотостенд — NextLife{% endblock %}
+{% block body_class %}focus-mode{% endblock %}
+
+{% block content %}
+<div class="photo-stand-container" data-testid="photo-stand-screen">
+  <!-- Header 40px -->
+  <header class="stand-header">
+    <a href="/ui/stock" class="stand-exit" data-testid="btn-stand-exit">✕ Выход</a>
+    <div class="stand-progress" id="stand-progress-text">Предмет 1 из {{ items|length }}</div>
+    <div class="stand-item-pill" id="stand-item-code-pill">#{{ items[0].code }}</div>
+  </header>
+
+  <!-- Main View -->
+  <div class="stand-body" id="stand-active-view">
+    <!-- Item Info -->
+    <div class="item-card-stand">
+      <div class="item-code-lg" id="stand-item-code" data-testid="current-item-code">#{{ items[0].code }}</div>
+      <div class="item-title-lg" id="stand-item-title" data-testid="current-item-title">{{ items[0].title }}</div>
+      <div class="item-loc-lg" id="stand-item-loc" data-testid="current-item-location">
+        📍 {{ items[0].storage_location or 'Место не указано' }}
+      </div>
+    </div>
+
+    <!-- Samples Ribbon -->
+    <div class="samples-ribbon" id="stand-samples-container" style="display: {{ 'block' if items[0].samples else 'none' }};">
+      <div class="samples-title">
+        <span>Образцы ракурсов (из оценки):</span>
+        <span class="samples-meta">Повторите ракурс</span>
+      </div>
+      <div class="samples-scroll" id="stand-samples-list">
+        {% for s in items[0].samples %}
+          <img src="{{ s.url }}" class="sample-thumb" alt="Образец" title="{{ s.title }}">
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Camera / Shoot -->
+    <div class="camera-section">
+      <label class="btn-shoot" data-testid="btn-capture">
+        📸 Снять фото
+        <input type="file" accept="image/*" capture="environment" id="camera-input" class="hidden-input">
+      </label>
+
+      <label class="btn-gallery">
+        🖼 Из галереи
+        <input type="file" accept="image/*" multiple id="gallery-input" class="hidden-input">
+      </label>
+
+      <div class="photo-counter-wrap" data-testid="photo-counter" id="photo-counter-text">
+        Фото этого предмета: <strong id="photos-count-val">{{ items[0].photos_count }}</strong>
+      </div>
+    </div>
+
+    <!-- Thumbnails of taken photos -->
+    <div class="current-photos-grid" id="stand-thumbs-grid">
+      {% for p in items[0].photos %}
+        <div class="current-photo-thumb">
+          <img src="{{ p.url }}" alt="Фото">
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Summary View (when finished all items) -->
+  <div class="stand-body hidden" id="stand-summary-view">
+    <div class="summary-card">
+      <h2 class="summary-title">🎉 Съёмка завершена!</h2>
+      <p class="summary-subtitle">Сводка по снятым предметам:</p>
+      <div id="stand-summary-list"></div>
+      <a href="/ui/stock" class="btn btn-primary btn-summary-done">
+        Вернуться на склад
+      </a>
+    </div>
+  </div>
+
+  <!-- Footer Navigation -->
+  <footer class="stand-footer" id="stand-footer-nav">
+    <button class="btn-nav btn-prev" id="btn-stand-prev" onclick="prevItem()" disabled data-testid="btn-stand-prev">
+      ← Назад
+    </button>
+    <button class="btn-nav btn-next" id="btn-stand-next" onclick="nextItem()" data-testid="btn-stand-next">
+      Следующий →
+    </button>
+  </footer>
+</div>
+
+<script>
+  const items = {{ items_json | safe }};
+  let currentIndex = 0;
+
+  function renderCurrentItem() {
+    if (currentIndex >= items.length) {
+      showSummary();
+      return;
+    }
+    const it = items[currentIndex];
+
+    document.getElementById('stand-progress-text').innerText = `Предмет ${currentIndex + 1} из ${items.length}`;
+    const codePill = document.getElementById('stand-item-code-pill');
+    if (codePill) codePill.innerText = `#${it.code}`;
+    document.getElementById('stand-item-code').innerText = `#${it.code}`;
+    document.getElementById('stand-item-title').innerText = it.title;
+    document.getElementById('stand-item-loc').innerText = `📍 ${it.storage_location || 'Место не указано'}`;
+    document.getElementById('photos-count-val').innerText = it.photos_count || (it.photos ? it.photos.length : 0);
+
+    const samplesCont = document.getElementById('stand-samples-container');
+    const samplesList = document.getElementById('stand-samples-list');
+    if (it.samples && it.samples.length > 0) {
+      samplesCont.style.display = 'block';
+      samplesList.innerHTML = it.samples.map(s => `
+        <img src="${s.url}" class="sample-thumb" alt="Образец" title="${s.title || ''}">
+      `).join('');
+    } else {
+      samplesCont.style.display = 'none';
+      samplesList.innerHTML = '';
+    }
+
+    const thumbsGrid = document.getElementById('stand-thumbs-grid');
+    if (it.photos && it.photos.length > 0) {
+      thumbsGrid.innerHTML = it.photos.map(p => `
+        <div class="current-photo-thumb">
+          <img src="${p.url}" alt="Фото">
+        </div>
+      `).join('');
+    } else {
+      thumbsGrid.innerHTML = '<div class="no-photos-msg">Пока нет фото</div>';
+    }
+
+    document.getElementById('btn-stand-prev').disabled = (currentIndex === 0);
+    const nextBtn = document.getElementById('btn-stand-next');
+    if (currentIndex === items.length - 1) {
+      nextBtn.innerText = 'Завершить съемку ✓';
+    } else {
+      nextBtn.innerText = 'Следующий →';
+    }
+  }
+
+  function prevItem() {
+    if (currentIndex > 0) {
+      currentIndex--;
+      renderCurrentItem();
+    }
+  }
+
+  function nextItem() {
+    currentIndex++;
+    renderCurrentItem();
+  }
+
+  function showSummary() {
+    document.getElementById('stand-active-view').classList.add('hidden');
+    document.getElementById('stand-footer-nav').classList.add('hidden');
+    document.getElementById('stand-summary-view').classList.remove('hidden');
+    document.getElementById('stand-progress-text').innerText = 'Готово';
+
+    const list = document.getElementById('stand-summary-list');
+    list.innerHTML = items.map(it => `
+      <div class="summary-row">
+        <div>
+          <strong class="item-code-highlight">#${it.code}</strong> ${it.title}
+        </div>
+        <div>
+          <strong>${it.photos_count || 0}</strong> фото
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function uploadFiles(files) {
+    if (!files || files.length === 0) return;
+    const it = items[currentIndex];
+    const formData = new FormData();
+    for (let i = 0; i < files.length; i++) {
+      formData.append('files', files[i]);
+    }
+    formData.append('role', 'ORIGINAL');
+
+    try {
+      const btn = document.querySelector('.btn-shoot');
+      const origText = btn.innerHTML;
+      btn.innerHTML = '⏳ Загрузка...';
+
+      const res = await fetch(`/api/items/${it.code}/photos`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        it.photos = data.photos || [];
+        it.photos_count = it.photos.length;
+        renderCurrentItem();
+      } else {
+        alert('Ошибка загрузки фото');
+      }
+      btn.innerHTML = origText;
+    } catch (err) {
+      console.error(err);
+      alert('Не удалось отправить фото');
+    }
+  }
+
+  document.getElementById('camera-input').addEventListener('change', function(e) {
+    uploadFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  document.getElementById('gallery-input').addEventListener('change', function(e) {
+    uploadFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  renderCurrentItem();
+</script>
+{% endblock %}

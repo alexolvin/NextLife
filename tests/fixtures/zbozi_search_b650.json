@@ -1,0 +1,49 @@
+{
+  "status": 200,
+  "type": "product",
+  "searchQuery": "gigabyte b650",
+  "documents": [
+    {
+      "product": {
+        "id": 24190172,
+        "displayName": "Gigabyte B650 Eagle AX (B650 EAGLE AX)",
+        "normalizedName": "gigabyte-b650-eagle-ax-b650-eagle-ax",
+        "url": "/vyrobek/gigabyte-b650-eagle-ax-b650-eagle-ax/",
+        "minPrice": 287300,
+        "medianPrice": 340200,
+        "maxPrice": 450200,
+        "rating": 97,
+        "votes": 6,
+        "shopCount": 27,
+        "availability": "in_stock",
+        "description": "Základní deska Gigabyte B650 Eagle AX je postavena na čipsetu AMD B650 a pro vsazení procesoru jí slouží socket AMD AM5. Lze…",
+        "categoryId": 121,
+        "parentCategoryId": 112,
+        "rootCategoryId": 84,
+        "vendorName": "Gigabyte",
+        "image": "https://d25-a.sdn.cz/d_25/c_img_gT_DR/B77jRf.jpeg"
+      }
+    },
+    {
+      "product": {
+        "id": 212023391,
+        "displayName": "Gigabyte B650 EAGLE 1.0",
+        "normalizedName": "gigabyte-b650-eagle-1-0",
+        "url": "/vyrobek/gigabyte-b650-eagle-1-0/",
+        "minPrice": 279700,
+        "medianPrice": 301400,
+        "maxPrice": 343400,
+        "rating": 93,
+        "votes": 3,
+        "shopCount": 17,
+        "availability": "in_stock",
+        "description": "Gigabyte B650 EAGLE je základní deska formátu ATX, vhodná pro stavbu výkonných počítačových sestav. Je navržena pro procesory AMD…",
+        "categoryId": 121,
+        "parentCategoryId": 112,
+        "rootCategoryId": 84,
+        "vendorName": "Gigabyte",
+        "image": "https://d25-a.sdn.cz/d_25/c_img_od_Be/kBlLbSfl8BFAxJBObEa4wh7/f7b0.jpeg"
+      }
+    }
+  ]
+}

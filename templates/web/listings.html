@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="listings-page" data-testid="listings-screen">
+  <!-- Notice Alerts -->
+  {% if request.query_params.get('notice') == 'reconciled' %}
+    <div class="toast toast-success" data-testid="alert-reconciled">
+      <span class="toast-icon">✓</span>
+      <div class="toast-body"><strong>Ревизия площадок выполнена.</strong> Живых: {{ request.query_params.get('live', '0') }}, истёк срок: {{ request.query_params.get('expired', '0') }}, без ответа: {{ request.query_params.get('failed', '0') }}.{% if request.query_params.get('expired', '0') != '0' %} Завершённые объявления отмечены как «Истёк».{% endif %}</div>
+    </div>
+  {% elif request.query_params.get('notice') == 'reconcile_failed' %}
+    <div class="toast toast-danger" data-testid="alert-reconcile-failed">
+      <span class="toast-icon">⚠</span>
+      <div class="toast-body"><strong>Ревизия не выполнена:</strong> площадка не ответила. Статус объявлений не изменён. Повторите ревизию.</div>
+    </div>
+  {% elif request.query_params.get('notice') == 'delete_forbidden' %}
+    <div class="toast toast-danger" data-testid="alert-delete-forbidden">
+      <span class="toast-icon">⚠️</span>
+      <div class="toast-body"><strong>Удаление заблокировано:</strong> {{ request.query_params.get('reason') or 'Нельзя удалить объявление, пока оно опубликовано на площадке. Сначала снимите его с размещения.' }}</div>
+    </div>
+  {% elif request.query_params.get('notice') == 'deleted' %}
+    <div class="toast toast-info" data-testid="alert-deleted">
+      <div class="toast-body">Объявление успешно удалено.</div>
+    </div>
+  {% endif %}
+
+  <!-- Item Filter Banner if item_code is active -->
+  {% if item_code %}
+    <div class="slim-bar" data-testid="item-filter-banner">
+      <div class="slim-bar-content">
+        <span>📦 #{{ item_code }}</span>
+        <span>·</span>
+        <a href="/ui/stock/{{ item_code }}" class="text-accent">Карточка →</a>
+      </div>
+      <a href="/ui/listings" class="slim-bar-close" title="Сбросить фильтр" data-testid="btn-clear-item-filter">✕</a>
+    </div>
+  {% endif %}
+
+  <!-- Header & Actions -->
+  <div class="page-head">
+    <h1>Объявления</h1>
+    <div class="page-head-actions">
+      <form method="post" action="/ui/listings/recheck-live" class="inline-form">
+        {% if item_code %}<input type="hidden" name="item_code" value="{{ item_code }}">{% endif %}
+        <input type="hidden" name="return_to" value="/ui/listings?filter={{ filter_group }}{% if item_code %}&item_code={{ item_code }}{% endif %}">
+        <button type="submit" class="btn btn-secondary btn-icon" title="Ревизия площадок" data-testid="btn-recheck-live">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+        </button>
+      </form>
+      {% if counts.approved > 0 %}
+        <form method="post" action="/ui/listings/publish-approved" class="inline-form">
+          <button type="submit" class="btn btn-primary btn-sm" data-testid="btn-publish-approved">
+            Разместить утверждённые ({{ counts.approved }})
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Search & Sort Row -->
+  <div class="toolbar">
+    <form method="get" action="/ui/listings" class="toolbar-search" x-data="{ searching: false }" @submit="searching = true">
+      <input type="hidden" name="filter" value="{{ filter_group }}">
+      {% if item_code %}<input type="hidden" name="item_code" value="{{ item_code }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}" placeholder="Поиск по объявлениям..." class="input" data-testid="listings-search-input">
+      <button type="submit" class="btn btn-secondary btn-icon" title="Найти" :disabled="searching">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </button>
+    </form>
+    <form method="get" action="/ui/listings" class="toolbar-sort">
+      <input type="hidden" name="filter" value="{{ filter_group }}">
+      {% if item_code %}<input type="hidden" name="item_code" value="{{ item_code }}">{% endif %}
+      {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+      <select name="sort" onchange="this.form.submit()" class="select select-compact" data-testid="sort-selector" aria-label="Сортировка">
+        <option value="status" {% if not sort or sort == 'status' %}selected{% endif %}>По статусу</option>
+        <option value="first_published_asc" {% if sort == 'first_published_asc' %}selected{% endif %}>Сначала старые</option>
+        <option value="first_published_desc" {% if sort == 'first_published_desc' %}selected{% endif %}>Сначала новые</option>
+        <option value="price" {% if sort == 'price' %}selected{% endif %}>По цене</option>
+      </select>
+    </form>
+  </div>
+
+  <!-- Filter Tabs -->
+  <div class="tabs">
+    {% set item_param = ('&item_code=' ~ item_code) if item_code else '' %}
+    <a href="/ui/listings?filter=all{{ item_param }}" class="tab {% if filter_group == 'all' %}active{% endif %}" data-testid="chip-all">
+      {{ 'Все (' ~ counts.all ~ ')' if item_code else 'Все (' ~ counts.published ~ ')' }}
+    </a>
+    <a href="/ui/listings?filter=errors{{ item_param }}" class="tab {% if filter_group == 'errors' %}active{% endif %}" data-testid="chip-errors">
+      Ошибки <span class="badge badge-danger">{{ counts.errors }}</span>
+    </a>
+    <a href="/ui/listings?filter=approved{{ item_param }}" class="tab {% if filter_group == 'approved' %}active{% endif %}" data-testid="chip-approved">
+      Утверждены <span class="badge badge-success">{{ counts.approved }}</span>
+    </a>
+    <a href="/ui/listings?filter=drafts{{ item_param }}" class="tab {% if filter_group == 'drafts' %}active{% endif %}" data-testid="chip-drafts">
+      Черновики <span class="badge badge-neutral">{{ counts.drafts }}</span>
+    </a>
+    <a href="/ui/listings?filter=expiring{{ item_param }}" class="tab {% if filter_group == 'expiring' %}active{% endif %}" data-testid="chip-expiring">
+      Срок истекает <span class="badge badge-warning">{{ counts.expiring }}</span>
+    </a>
+    <a href="/ui/listings?filter=archived{{ item_param }}" class="tab {% if filter_group == 'archived' %}active{% endif %}" data-testid="chip-archived">
+      Снятые <span class="badge badge-neutral">{{ counts.archived }}</span>
+    </a>
+  </div>
+
+  <!-- Listings List -->
+  {% if not listings %}
+    <div class="empty">
+      <div class="empty-icon">📋</div>
+      <div class="empty-title">Объявления не найдены</div>
+      <div class="empty-text">В выбранной категории нет объявлений</div>
+    </div>
+  {% else %}
+    <div class="list-container" data-testid="listing-container">
+      {% for l in listings %}
+        <div class="card list-row {{ l | listing_card_class }}" data-testid="listing-row">
+          <div class="list-row-thumb">
+            {% if l.thumb_url %}
+              <img src="{{ l.thumb_url }}" alt="Миниатюра" class="thumb-img">
+            {% else %}
+              <span class="thumb-placeholder">📦</span>
+            {% endif %}
+          </div>
+          <div class="list-row-body">
+            <div class="list-row-title">
+              <a href="/ui/listings/{{ l.id }}" data-testid="listing-title">{{ l.title }}</a>
+            </div>
+            <div class="list-row-meta">
+              <span class="badge badge-neutral">{{ l.marketplace_key | platform_name }}</span>
+              <span>·</span>
+              <a href="/ui/stock/{{ l.item_code }}" class="text-accent">#{{ l.item_code }}</a>
+              {% if l.days_ago is not none %}
+                <span>· {{ l.days_ago }} дн.</span>
+              {% endif %}
+            </div>
+            {% if l.last_error_text %}
+              <div class="text-danger text-xs mt-1">
+                <details class="details-compact">
+                  <summary class="cursor-pointer">Ошибка: {{ l.last_error_text | truncate(55) }}</summary>
+                  <div class="p-1 rounded mt-1 bg-danger-light">
+                    {{ l.last_error_text }}
+                    {% if l.last_error_hint %}
+                      <div class="text-dim mt-1">💡 {{ l.last_error_hint }}</div>
+                    {% endif %}
+                  </div>
+                </details>
+              </div>
+            {% endif %}
+          </div>
+          <div class="list-row-right">
+            <div class="list-row-price">
+              {{ l.price }} {{ l.currency }}
+              {% if l.status in ('PUBLISHED', 'ACTIVE') and not (l | listing_term_ended) and l.publish_evidence and l.publish_evidence.get('marketplace_feedback') and l.publish_evidence.get('marketplace_feedback').get('verified') %}
+                <span class="badge badge-success text-xs font-semibold" title="Подтверждено площадкой">✓</span>
+              {% endif %}
+            </div>
+            {% if l.expires_at and (l | listing_term_ended) %}
+              <div class="text-xs text-muted" data-testid="listing-expiry">истёк {{ l.expires_at | date_dmy }}</div>
+            {% elif l.status in ('PUBLISHED', 'ACTIVE', 'UPDATING') and l.expires_at %}
+              <div class="text-xs text-muted">до {{ l.expires_at | date_dmy }}</div>
+            {% endif %}
+            {% if l | listing_term_ended %}
+              <span class="badge badge-warning">Истёк</span>
+            {% else %}
+              <span class="badge badge-{{ l.status | status_tone }}">{{ l.status | status_label }}</span>
+            {% endif %}
+            {% set open_url = l.external_url or (l | marketplace_url) if (l.status in ('PUBLISHED', 'UPDATING') or l.external_url) else None %}
+            {% if open_url %}
+              <a href="{{ open_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs btn-icon" title="Открыть на площадке" data-testid="btn-open-marketplace">↗</a>
+            {% endif %}
+            {% if l.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+              <form method="post" action="/ui/listings/{{ l.id }}/delete" onsubmit="return confirm('Удалить объявление?');" class="inline-form">
+                <input type="hidden" name="return_to" value="/ui/listings?filter={{ filter_group }}{% if item_code %}&item_code={{ item_code }}{% endif %}{% if q %}&q={{ q }}{% endif %}">
+                <button type="submit" class="btn btn-secondary btn-xs btn-icon" title="Удалить" data-testid="btn-delete-listing">✕</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+
+<script>
+  (function() {
+    var hasUpdating = document.body.innerText.indexOf('Снятие...') !== -1 || document.body.innerText.indexOf('UPDATING') !== -1;
+    if (hasUpdating) {
+      setTimeout(function() {
+        window.location.reload();
+      }, 4000);
+    }
+  })();
+</script>
+{% endblock %}

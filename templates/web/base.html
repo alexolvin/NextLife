@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>{% block title %}NextLife — Консоль рекомендации{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_ver }}">
+  <script src="/static/vendor/htmx.min.js"></script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body class="{% block body_class %}{% if focus_mode %}focus-mode{% endif %}{% endblock %}">
+  <div class="app-shell {{ 'app-shell-wide' if wide_shell is not false else '' }}">
+    {% if not focus_mode %}
+    <header class="app-header">
+      <a href="/ui/stock" class="brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <div class="brand-text">NextLife</div>
+        </div>
+      </a>
+      {% if active_tab != 'login' %}
+      <div class="header-actions">
+        <a href="/ui/search" class="header-btn" title="Поиск" style="color: {{ 'white'|status_hex }};" data-testid="header-search">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        </a>
+        <button id="btn-tasks" class="header-btn tasks-indicator-idle" onclick="toggleTasksDrawer(event)" title="Нет фоновых задач" aria-label="Нет фоновых задач" data-testid="header-tasks">
+          <!-- Tasks icon with indicator -->
+          <svg id="tasks-icon-idle" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+          <svg id="tasks-icon-active" class="waiting-circle-spin" viewBox="0 0 24 24" width="18" height="18" fill="none" style="display: none; {{ '' }}">
+            <circle cx="12" cy="12" r="8" stroke="rgba(255, 255, 255, 0.25)" stroke-width="2.5" fill="none"></circle>
+            <path d="M12 4a8 8 0 0 1 8 8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path>
+          </svg>
+        </button>
+        <a href="/ui/settings" class="header-btn" title="Настройки" data-testid="header-settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </a>
+      </div>
+      {% endif %}
+    </header>
+    {% endif %}
+
+    {{ notice_html | safe if notice_html else "" }}
+
+    <div class="app-body-layout">
+      {% if active_tab != 'login' %}
+      <aside class="desktop-sidebar">
+        <a href="/ui/attention" class="desktop-nav-item {{ "active" if active_tab == "attention" else "" }}" data-testid="sidebar-attention">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          <span>Внимание</span>
+        </a>
+        <a href="/ui/stock" class="desktop-nav-item {{ "active" if active_tab in ("items", "stock") else "" }}" data-testid="sidebar-stock">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span>Склад</span>
+        </a>
+        <a href="/ui/listings" class="desktop-nav-item {{ "active" if active_tab == "listings" else "" }}" data-testid="sidebar-listings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+          <span>Объявления</span>
+        </a>
+        <a href="/ui/messages" class="desktop-nav-item {{ "active" if active_tab in ("messages", "inbox", "threads") else "" }}" data-testid="sidebar-messages">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Сообщения</span>
+        </a>
+        <a href="/ui/buy" class="desktop-nav-item {{ "active" if active_tab == "buy" else "" }}" data-testid="sidebar-buy">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+          <span>Покупки</span>
+        </a>
+      </aside>
+      {% endif %}
+
+      <main class="app-main-content">
+        {% block content %}{{ content | safe if content else "" }}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  {% if active_tab != 'login' and not focus_mode %}
+  <nav class="bottom-nav">
+    <a href="/ui/attention" class="nav-item {{ "active" if active_tab == "attention" else "" }}" data-testid="nav-attention">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+      <span>Внимание</span>
+      <span id="badge-attention" class="nav-badge hidden">0</span>
+    </a>
+    <a href="/ui/stock" class="nav-item {{ "active" if active_tab in ("items", "stock") else "" }}" data-testid="nav-stock">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+      <span>Склад</span>
+    </a>
+    <a href="/ui/listings" class="nav-item {{ "active" if active_tab == "listings" else "" }}" data-testid="nav-listings">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+      <span>Объявления</span>
+      <span id="badge-listings" class="nav-badge hidden">0</span>
+    </a>
+    <a href="/ui/messages" class="nav-item {{ "active" if active_tab in ("messages", "inbox", "threads") else "" }}" data-testid="nav-messages">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span>Сообщения</span>
+      <span id="badge-messages" class="nav-badge hidden">0</span>
+    </a>
+    <a href="/ui/buy" class="nav-item {{ "active" if active_tab == "buy" else "" }}" data-testid="nav-buy">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+      <span>Покупки</span>
+      <span id="badge-buy" class="nav-badge hidden">0</span>
+    </a>
+  </nav>
+
+  <!-- Tasks Drawer -->
+  <div id="tasks-drawer-overlay" class="tasks-drawer-overlay hidden" onclick="toggleTasksDrawer(event)">
+    <div class="tasks-drawer" onclick="event.stopPropagation()">
+      <div class="tasks-drawer-header">
+        <h3>Фоновые задачи</h3>
+        <button onclick="toggleTasksDrawer(event)" class="drawer-close-btn">&times;</button>
+      </div>
+      <div id="tasks-drawer-list" class="tasks-drawer-list">
+        <div class="empty">Нет активных задач</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Lightbox -->
+  <div id="lightbox" onclick="closeLightbox(event)">
+    <button type="button" id="lightbox-close" onclick="forceCloseLightbox(event)" aria-label="Close" data-testid="btn-lightbox-close">&times;</button>
+    <div id="lightbox-counter" class="lightbox-counter" data-testid="lightbox-counter" onclick="event.stopPropagation()">1 / 1</div>
+    <button type="button" id="lightbox-prev" onclick="prevLightbox(event)" aria-label="Previous">&lsaquo;</button>
+    <img id="lightbox-img" src="" alt="Zoomed" draggable="false" onclick="event.stopPropagation()">
+    <button type="button" id="lightbox-next" onclick="nextLightbox(event)" aria-label="Next">&rsaquo;</button>
+    <div id="lightbox-strip" class="lightbox-strip thumbnails-strip" data-testid="lightbox-strip" onclick="event.stopPropagation()"></div>
+  </div>
+  <script>
+    let currentGalleryImages = [];
+    let currentGalleryIndex = 0;
+    let lbLastSwipeTime = 0;
+    let lbSwiped = false;
+
+    function handleLightboxSwipe(diffX) {
+      const now = Date.now();
+      if (now - lbLastSwipeTime < 250) return;
+      lbLastSwipeTime = now;
+      lbSwiped = true;
+      setTimeout(function() { lbSwiped = false; }, 200);
+      if (diffX < 0) {
+        nextLightbox();
+      } else {
+        prevLightbox();
+      }
+    }
+
+    function renderLightboxThumbnails() {
+      const strip = document.getElementById('lightbox-strip');
+      if (!strip) return;
+      strip.innerHTML = '';
+      currentGalleryImages.forEach(function(imgSrc, idx) {
+        const thumb = document.createElement('img');
+        thumb.src = imgSrc;
+        thumb.alt = 'Thumb ' + (idx + 1);
+        thumb.draggable = false;
+        if (idx === currentGalleryIndex) {
+          thumb.classList.add('active');
+        }
+        thumb.onclick = function(e) {
+          e.stopPropagation();
+          currentGalleryIndex = idx;
+          updateLightboxDisplay();
+        };
+        strip.appendChild(thumb);
+      });
+    }
+
+    function openLightbox(src, gallerySelector) {
+      if (typeof window.openGalleryLightbox === 'function' && !gallerySelector) {
+        return window.openGalleryLightbox(src);
+      }
+      if (gallerySelector) {
+        currentGalleryImages = Array.from(document.querySelectorAll(gallerySelector)).map(function(img) { return img.src; });
+      } else if (document.querySelectorAll('#thumb-strip img, .thumb-strip img').length > 0) {
+        currentGalleryImages = Array.from(document.querySelectorAll('#thumb-strip img, .thumb-strip img')).map(function(img) { return img.src; });
+      } else {
+        currentGalleryImages = Array.from(document.querySelectorAll('img[onclick*="openLightbox"], img[onclick*="openActiveLightbox"], .slider-img')).map(function(img) { return img.src; });
+      }
+      currentGalleryImages = Array.from(new Set(currentGalleryImages.filter(Boolean)));
+      currentGalleryIndex = currentGalleryImages.indexOf(src);
+      if (currentGalleryIndex === -1) currentGalleryIndex = 0;
+      renderLightboxThumbnails();
+      updateLightboxDisplay();
+      document.getElementById('lightbox').style.display = 'flex';
+    }
+
+    window.openActiveLightbox = function(src) {
+      return openLightbox(src);
+    };
+
+    function updateLightboxDisplay() {
+      if (currentGalleryImages.length > 0) {
+        document.getElementById('lightbox-img').src = currentGalleryImages[currentGalleryIndex];
+        const counter = document.getElementById('lightbox-counter');
+        if (counter) {
+          counter.textContent = (currentGalleryIndex + 1) + ' / ' + currentGalleryImages.length;
+        }
+        const strip = document.getElementById('lightbox-strip');
+        if (strip) {
+          strip.querySelectorAll('img').forEach(function(thumb, idx) {
+            if (idx === currentGalleryIndex) {
+              thumb.classList.add('active');
+              thumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            } else {
+              thumb.classList.remove('active');
+            }
+          });
+        }
+        if (typeof window.syncGalleryFromLightbox === 'function') {
+          window.syncGalleryFromLightbox(currentGalleryImages[currentGalleryIndex]);
+        }
+      }
+    }
+
+    function prevLightbox(e) {
+      if (e) e.stopPropagation();
+      if (currentGalleryImages.length > 1) {
+        currentGalleryIndex = (currentGalleryIndex - 1 + currentGalleryImages.length) % currentGalleryImages.length;
+        updateLightboxDisplay();
+      }
+    }
+
+    function nextLightbox(e) {
+      if (e) e.stopPropagation();
+      if (currentGalleryImages.length > 1) {
+        currentGalleryIndex = (currentGalleryIndex + 1) % currentGalleryImages.length;
+        updateLightboxDisplay();
+      }
+    }
+
+    function forceCloseLightbox(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const lb = document.getElementById('lightbox');
+      if (lb) lb.style.display = 'none';
+    }
+
+    function closeLightbox(e) {
+      if (e && e.target && e.target.id !== 'lightbox') return;
+      if (lbSwiped) return;
+      if (e) e.stopPropagation();
+      const lb = document.getElementById('lightbox');
+      if (lb) lb.style.display = 'none';
+    }
+
+    (function() {
+      const lb = document.getElementById('lightbox');
+      if (!lb) return;
+
+      lb.addEventListener('dragstart', function(e) { e.preventDefault(); });
+
+      // Touch swipe
+      let touchStartX = 0;
+      let touchStartY = 0;
+      lb.addEventListener('touchstart', function(e) {
+        if (e.target.closest('#lightbox-strip')) return;
+        if (e.touches.length > 0) {
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+
+      lb.addEventListener('touchend', function(e) {
+        if (e.changedTouches.length > 0) {
+          const diffX = e.changedTouches[0].clientX - touchStartX;
+          const diffY = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(diffX) > 40 && Math.abs(diffX) > Math.abs(diffY)) {
+            handleLightboxSwipe(diffX);
+          }
+        }
+      }, { passive: true });
+
+      // Mouse swipe
+      let mouseStartX = 0;
+      let mouseStartY = 0;
+      let isMouseDown = false;
+
+      lb.addEventListener('mousedown', function(e) {
+        if (e.target.id === 'lightbox-prev' || e.target.id === 'lightbox-next' || e.target.id === 'lightbox-close' || e.target.closest('#lightbox-strip')) {
+          return;
+        }
+        isMouseDown = true;
+        mouseStartX = e.clientX;
+        mouseStartY = e.clientY;
+      });
+
+      window.addEventListener('mouseup', function(e) {
+        if (!isMouseDown) return;
+        isMouseDown = false;
+        const diffX = e.clientX - mouseStartX;
+        const diffY = e.clientY - mouseStartY;
+        if (Math.abs(diffX) > 40 && Math.abs(diffX) > Math.abs(diffY)) {
+          handleLightboxSwipe(diffX);
+        }
+      });
+    })();
+
+    document.addEventListener('keydown', function(e) {
+      const lb = document.getElementById('lightbox');
+      if (!lb || lb.style.display === 'none' || window.getComputedStyle(lb).display === 'none') return;
+      if (e.key === 'ArrowRight' || e.code === 'ArrowRight') {
+        nextLightbox(e);
+      } else if (e.key === 'ArrowLeft' || e.code === 'ArrowLeft') {
+        prevLightbox(e);
+      } else if (e.key === 'Escape' || e.code === 'Escape') {
+        forceCloseLightbox(e);
+      }
+    });
+
+    function toggleTasksDrawer(e) {
+      if (e) e.preventDefault();
+      const drawer = document.getElementById('tasks-drawer-overlay');
+      if (drawer) {
+        drawer.classList.toggle('hidden');
+        if (!drawer.classList.contains('hidden')) {
+          refreshTasksDrawer();
+        }
+      }
+    }
+
+    function refreshTasksDrawer() {
+      return fetch('/api/jobs/active', { credentials: 'same-origin' })
+        .then(r => r.json())
+        .then(data => {
+          const list = document.getElementById('tasks-drawer-list');
+          if (!list) return;
+
+          const kindTitles = {
+            'PUBLISH_LISTING': 'Публикация объявления',
+            'UPDATE_LISTING': 'Обновление объявления',
+            'UNPUBLISH_LISTING': 'Снятие с публикации',
+            'RELIST_LISTING': 'Переразмещение',
+            'GENERATE_MEDIA_VARIANT': 'Обработка медиа',
+            'BUY_SEARCH': 'Поиск предложений'
+          };
+          const stateTitles = {
+            'PENDING': 'В очереди',
+            'RUNNING': 'Выполняется',
+            'DONE': 'Выполнено',
+            'FAILED': 'Ошибка'
+          };
+
+          const activeJobs = data.jobs || [];
+          const recentJobs = (data.recent || []).filter(rj => !activeJobs.some(aj => aj.id === rj.id));
+
+          if (activeJobs.length === 0 && recentJobs.length === 0) {
+            list.innerHTML = '<div class="empty p-4 text-muted text-xs text-center">Нет активных или недавних задач</div>';
+            return;
+          }
+
+          let html = '<div class="stack-tight">';
+
+          if (activeJobs.length > 0) {
+            html += '<div class="font-bold text-xs uppercase text-dim px-1 mb-1">⏳ Активные задачи (' + activeJobs.length + ')</div>';
+            activeJobs.forEach(j => {
+              const kindText = kindTitles[j.kind] || j.kind;
+              const stateText = stateTitles[j.state] || j.state;
+              const mpBadge = j.marketplace_key ? `<span class="badge badge-neutral text-xs uppercase">${j.marketplace_key}</span>` : '';
+              const codeBadge = j.item_code ? `<span class="badge badge-neutral text-xs">#${j.item_code}</span>` : '';
+              html += `<div class="card card-nested p-2 mb-2 border border-info">
+                <div class="row-between gap-2 items-center">
+                  <div class="font-bold text-xs flex items-center gap-1">
+                    <span class="waiting-circle-spin inline-block">⏳</span> ${kindText}
+                  </div>
+                  <span class="badge badge-info text-xs">${stateText}</span>
+                </div>
+                <div class="flex gap-1 mt-1">${codeBadge} ${mpBadge}</div>
+                ${j.created_at ? `<div class="text-dim text-xs mt-1">Запущено: ${new Date(j.created_at).toLocaleTimeString()}</div>` : ''}
+              </div>`;
+            });
+          }
+
+          if (recentJobs.length > 0) {
+            html += '<div class="font-bold text-xs uppercase text-dim px-1 mt-3 mb-1">📋 Журнал недавних задач</div>';
+            recentJobs.forEach(j => {
+              const kindText = kindTitles[j.kind] || j.kind;
+              const isFailed = j.state === 'FAILED';
+              const isDone = j.state === 'DONE';
+              const stateBadgeCls = isFailed ? 'badge-danger' : (isDone ? 'badge-success' : 'badge-neutral');
+              const stateText = stateTitles[j.state] || j.state;
+              const mpBadge = j.marketplace_key ? `<span class="badge badge-neutral text-xs uppercase">${j.marketplace_key}</span>` : '';
+              const codeBadge = j.item_code ? `<span class="badge badge-neutral text-xs">#${j.item_code}</span>` : '';
+              const errorBlock = j.last_error ? `<div class="p-1.5 mt-1 bg-danger-light text-danger text-xs rounded border border-danger-subtle font-medium">⚠️ ${j.last_error}</div>` : '';
+              
+              html += `<div class="card card-nested p-2 mb-2 ${isFailed ? 'border border-danger' : ''}">
+                <div class="row-between gap-2 items-center">
+                  <div class="font-bold text-xs">${kindText}</div>
+                  <span class="badge ${stateBadgeCls} text-xs">${stateText}</span>
+                </div>
+                <div class="flex gap-1 mt-1">${codeBadge} ${mpBadge}</div>
+                ${errorBlock}
+                <div class="row-between items-center text-dim text-xs mt-1">
+                  <span>${j.created_at ? new Date(j.created_at).toLocaleTimeString() : ''}</span>
+                  ${j.batch_id ? `<a href="/ui/jobs/batches/${j.batch_id}" class="text-accent text-xs">Отчёт пакета →</a>` : ''}
+                </div>
+              </div>`;
+            });
+          }
+
+          html += '</div>';
+          list.innerHTML = html;
+        }).catch(() => {});
+    }
+
+    function checkActiveJobs() {
+      if (window.location.pathname.indexOf('/ui/login') !== -1) {
+        return Promise.resolve();
+      }
+      return fetch('/api/jobs/active', { credentials: 'same-origin' })
+        .then(r => r.json())
+        .then(data => {
+          const btn = document.getElementById('btn-tasks');
+          const iconIdle = document.getElementById('tasks-icon-idle');
+          const iconActive = document.getElementById('tasks-icon-active');
+          if (!btn) return;
+          const count = Number(data.count) || 0;
+          btn.style.pointerEvents = 'auto';
+          btn.style.cursor = 'pointer';
+          if (count > 0) {
+            btn.classList.remove('tasks-indicator-idle');
+            btn.classList.add('tasks-indicator-active');
+            btn.setAttribute('title', 'Фоновые задачи: ' + count + ' (нажмите для просмотра)');
+            btn.setAttribute('aria-label', 'Фоновые задачи: ' + count);
+            if (iconIdle) iconIdle.style.display = 'none';
+            if (iconActive) iconActive.style.display = 'inline-block';
+          } else {
+            btn.classList.remove('tasks-indicator-active');
+            btn.classList.add('tasks-indicator-idle');
+            btn.setAttribute('title', 'Задачи и журнал (нажмите для просмотра)');
+            btn.setAttribute('aria-label', 'Задачи и журнал');
+            if (iconIdle) iconIdle.style.display = 'inline-block';
+            if (iconActive) iconActive.style.display = 'none';
+          }
+        }).catch(() => {});
+    }
+
+    setInterval(checkActiveJobs, 10000);
+    document.addEventListener('visibilitychange', function() {
+      if (document.visibilityState === 'visible') {
+        checkActiveJobs();
+      }
+    });
+    document.addEventListener('DOMContentLoaded', checkActiveJobs);
+  </script>
+
+  <!-- Modal behavior -->
+  <script>
+    (function () {
+      var lastFocused = null;
+
+      function visibleOverlays() {
+        return Array.prototype.filter.call(
+          document.querySelectorAll('.modal-overlay'),
+          function (el) { return !el.classList.contains('hidden'); }
+        );
+      }
+
+      function firstFocusable(overlay) {
+        return overlay.querySelector(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+      }
+
+      function lockScroll() {
+        document.body.style.overflow = visibleOverlays().length > 0 ? 'hidden' : '';
+      }
+
+      function showModal(overlay) {
+        if (lastFocused === null) lastFocused = document.activeElement;
+        var f = firstFocusable(overlay);
+        if (f) f.focus();
+        lockScroll();
+      }
+
+      function hideModal(overlay) {
+        lockScroll();
+        if (lastFocused && typeof lastFocused.focus === 'function') {
+          lastFocused.focus();
+        }
+        lastFocused = null;
+      }
+
+      function syncOverlay(el) {
+        var isHidden = el.classList.contains('hidden');
+        if (el._nlHidden === isHidden) return;
+        el._nlHidden = isHidden;
+        if (isHidden) hideModal(el); else showModal(el);
+      }
+
+      var observer = new MutationObserver(function () {
+        document.querySelectorAll('.modal-overlay').forEach(syncOverlay);
+      });
+
+      document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.modal-overlay').forEach(function (el) {
+          el._nlHidden = el.classList.contains('hidden');
+          observer.observe(el, { attributes: true, attributeFilter: ['class'] });
+        });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var vis = visibleOverlays();
+        if (vis.length > 0) {
+          var top = vis[vis.length - 1];
+          if (!top.classList.contains('hidden')) {
+            top.classList.add('hidden');
+          }
+        }
+      });
+
+      document.addEventListener('click', function (e) {
+        var overlay = e.target.closest ? e.target.closest('.modal-overlay') : null;
+        if (!overlay || overlay.classList.contains('hidden')) return;
+        var box = overlay.querySelector('.modal-box');
+        if (box && (box === e.target || box.contains(e.target))) return;
+        overlay.classList.add('hidden');
+      });
+    })();
+  </script>
+
+  <!-- Auto-dismiss toast notifications -->
+  <script>
+    (function () {
+      function initToasts() {
+        var toasts = document.querySelectorAll('.toast-banner');
+        if (!toasts.length) return;
+        toasts.forEach(function (t) {
+          t.setAttribute('role', 'status');
+          t.title = 'Нажмите, чтобы скрыть';
+          t.addEventListener('click', function () {
+            t.classList.add('toast-fadeout');
+            setTimeout(function () { t.remove(); }, 350);
+          });
+          setTimeout(function () {
+            t.classList.add('toast-fadeout');
+            setTimeout(function () { t.remove(); }, 350);
+          }, 3500);
+        });
+        try {
+          var url = new URL(window.location.href);
+          if (url.searchParams.has('notice') || url.searchParams.has('reason')) {
+            url.searchParams.delete('notice');
+            url.searchParams.delete('reason');
+            window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
+          }
+        } catch (e) {}
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initToasts);
+      } else {
+        initToasts();
+      }
+    })();
+  </script>
+
+  <!-- Global Form Submission & Loading Feedback -->
+  <script>
+    (function () {
+      document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM') return;
+        var btn = e.submitter || form.querySelector('button[type="submit"]');
+        if (!btn || btn.disabled) return;
+
+        setTimeout(function () {
+          btn.classList.add('is-submitting');
+          var text = btn.getAttribute('data-loading-text');
+          if (!text) {
+            var raw = btn.innerText.trim();
+            if (raw.indexOf('Опубликовать') !== -1) text = 'Публикация...';
+            else if (raw.indexOf('Разместить') !== -1) text = 'Размещение...';
+            else if (raw.indexOf('Подготовить') !== -1) text = 'Подготовка...';
+            else if (raw.indexOf('Ревизия') !== -1) text = 'Ревизия...';
+            else if (raw.indexOf('Сохранить') !== -1) text = 'Сохранение...';
+            else if (raw.indexOf('Готов к продаже') !== -1) text = 'Применение...';
+            else if (raw.indexOf('Отметить проданным') !== -1) text = 'Сохранение...';
+            else if (raw.indexOf('Утвердить') !== -1) text = 'Утверждение...';
+          }
+          if (text) {
+            btn.innerHTML = '<span class="spin-icon inline-block">⏳</span> ' + text;
+          }
+        }, 10);
+      });
+    })();
+  </script>
+</body>
+</html>

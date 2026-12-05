@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="message-detail-container pb-5" data-testid="thread-detail-screen">
+  <!-- Top Navigation & Header -->
+  <div class="breadcrumbs-row">
+    <a href="/ui/messages" class="btn btn-secondary btn-sm" data-testid="btn-back-messages">← Все диалоги</a>
+    <!-- Toggle Original / Translation -->
+    <div class="seg" data-testid="lang-toggle">
+      <a href="/ui/messages/{{ thread.id }}?view_mode=ru" class="seg-btn {% if view_mode != 'original' %}active{% endif %}">
+        Русский
+      </a>
+      <a href="/ui/messages/{{ thread.id }}?view_mode=original" class="seg-btn {% if view_mode == 'original' %}active{% endif %}">
+        Оригинал
+      </a>
+    </div>
+  </div>
+
+  <!-- Item & Buyer Card -->
+  <div class="card p-3 mb-3 row-between flex-wrap gap-2">
+    <div>
+      <div class="font-bold text-sm">{{ thread.counterparty }}</div>
+      <div class="text-muted text-xs mt-1">
+        Площадка: <strong class="text-main">{{ thread.channel | platform_name }}</strong> (язык: {{ thread.lang }})
+        {% if item %}
+          · Предмет: <a href="/ui/stock/{{ item.code }}" class="text-accent font-semibold">#{{ item.code }} {{ item.title }}</a>
+        {% endif %}
+      </div>
+    </div>
+    {% if listing and listing.external_url %}
+      <a href="{{ listing.external_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs btn-icon"
+         title="Открыть на площадке" aria-label="Открыть на площадке">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <line x1="10" y1="14" x2="21" y2="3"></line>
+        </svg>
+      </a>
+    {% endif %}
+  </div>
+
+  <!-- Messages Chat Bubbles -->
+  <div id="chat-feed" class="chat-feed mb-4">
+    {% if not messages %}
+      <div class="empty py-4">
+        <div class="empty-text">В этом диалоге ещё нет сообщений.</div>
+      </div>
+    {% else %}
+      {% for m in messages %}
+        <div class="chat-bubble-row {% if m.direction == 'OUT' %}bubble-out{% else %}bubble-in{% endif %}">
+          <div class="chat-bubble {% if m.direction == 'OUT' %}chat-bubble-user{% else %}chat-bubble-peer{% endif %}">
+            <div class="bubble-text">
+              {% if view_mode == 'original' %}
+                {{ m.text_original }}
+              {% else %}
+                {{ m.text_ru }}
+              {% endif %}
+            </div>
+            <div class="bubble-meta">
+              {{ m.created_at.strftime('%H:%M') if m.created_at else '' }}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <!-- AI Suggested Reply (if available) -->
+  {% if suggestion %}
+    <div class="toast toast-info mb-3 row-between flex-wrap gap-2" data-testid="suggested-reply-card">
+      <div class="toast-body">
+        <div class="font-bold text-xs text-accent mb-1">💡 Подсказка ИИ:</div>
+        <div class="text-xs mb-1" id="suggestion-text-ru">{{ suggestion.reply_ru }}</div>
+        <div class="text-dim text-xs font-italic">{{ suggestion.reply_original }}</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-xs" onclick="applySuggestion()" data-testid="btn-apply-suggestion">
+        Вставить
+      </button>
+    </div>
+  {% endif %}
+
+  <!-- Reply Form -->
+  <div class="card p-3">
+    <form method="post" action="/ui/messages/{{ thread.id }}/send">
+      <div class="form-group mb-2">
+        <label for="reply-input" class="form-label text-xs">Ваш ответ (на русском):</label>
+        <textarea id="reply-input" name="text_ru" rows="3" required placeholder="Введите текст ответа по-русски..."
+                  class="textarea" data-testid="reply-textarea"></textarea>
+      </div>
+      <div class="row-between flex-wrap gap-2">
+        <span class="text-dim text-xs">
+          Ответ будет переведён на язык покупателя ({{ thread.lang }}).
+        </span>
+        <button type="submit" class="btn btn-primary btn-sm" data-testid="btn-send-reply">
+          Отправить
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function applySuggestion() {
+    var sug = document.getElementById('suggestion-text-ru');
+    var input = document.getElementById('reply-input');
+    if (sug && input) {
+      input.value = sug.innerText.trim();
+      input.focus();
+    }
+  }
+
+  // Auto-scroll chat feed to bottom
+  (function() {
+    var feed = document.getElementById('chat-feed');
+    if (feed) {
+      feed.scrollTop = feed.scrollHeight;
+    }
+  })();
+</script>
+{% endblock %}

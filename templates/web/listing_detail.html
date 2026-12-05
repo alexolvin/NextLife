@@ -1,0 +1,385 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="listing-detail-container" data-testid="listing-detail-screen">
+  <!-- Top Navigation Breadcrumbs -->
+  <div class="breadcrumbs-row">
+    <nav class="breadcrumbs" aria-label="Навигация">
+      <a href="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}" class="breadcrumb-link" data-testid="btn-back-to-item">
+        ← Назад к предмету #{{ listing.item_code }}
+      </a>
+      <span class="breadcrumb-sep">/</span>
+      <a href="/ui/listings" class="breadcrumb-link text-muted" data-testid="btn-back-listings">
+        Все объявления
+      </a>
+    </nav>
+    <div class="header-badges">
+      {% if listing | listing_term_ended %}
+        <span class="badge badge-warning" data-testid="listing-status-badge">Истёк</span>
+      {% else %}
+      <span class="badge badge-{{ listing.status | status_tone }} {% if listing.status == 'FAILED' or listing.last_error_text %}cursor-pointer{% endif %}"
+            {% if listing.status == 'FAILED' or listing.last_error_text %}onclick="document.getElementById('listing-error-banner')?.scrollIntoView({behavior: 'smooth'})" title="Нажмите для просмотра ошибки"{% endif %}
+            data-testid="listing-status-badge">
+        {{ listing.status | status_label }}
+      </span>
+      {% endif %}
+      {% set open_url = listing.external_url or (listing | marketplace_url) if (listing.status in ('PUBLISHED', 'UPDATING') or listing.external_url) else None %}
+      {% if open_url %}
+        <a href="{{ open_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs btn-icon"
+           title="Открыть на площадке" aria-label="Открыть на площадке"
+           data-testid="btn-external-link">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <line x1="10" y1="14" x2="21" y2="3"></line>
+          </svg>
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Queue & Progress Alerts -->
+  {% if listing.status in ('QUEUED', 'PUBLISHING', 'UPDATING') or request.query_params.get('notice') == 'publish_queued' %}
+    <div class="card p-3 mb-3 border border-info bg-info-soft" data-testid="listing-queue-banner">
+      <div class="row-between items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <span class="waiting-circle-spin inline-block">⏳</span>
+          <span>Объявление находится в очереди выполнения задачи...</span>
+        </div>
+        <button type="button" onclick="toggleTasksDrawer(event)" class="btn btn-xs btn-secondary">
+          📋 Открыть задачи
+        </button>
+      </div>
+      <div class="text-xs text-muted mt-1">Страница автоматически обновится после завершения задачи.</div>
+    </div>
+    <script>
+      setTimeout(function() { window.location.reload(); }, 3500);
+    </script>
+  {% endif %}
+
+  <!-- Failure & Error Alerts -->
+  {% if listing.status == 'FAILED' or listing.last_error_text %}
+    <div class="card p-3 mb-3 border border-danger bg-danger-soft" id="listing-error-banner" data-testid="listing-error-banner">
+      <div class="flex items-start gap-3">
+        <span class="fs-lg">⚠️</span>
+        <div class="flex-1">
+          <div class="font-bold text-sm text-danger">Ошибка: {{ listing.last_error_text or 'Не удалось выполнить операцию на площадке' }}</div>
+          {% if listing.last_error_hint %}
+            <div class="text-xs text-muted mt-1.5 p-2 bg-surface rounded border border-subtle">
+              💡 <strong>Рекомендация:</strong> {{ listing.last_error_hint }}
+            </div>
+          {% endif %}
+          <div class="mt-2.5 flex gap-2 flex-wrap">
+            <form method="post" action="/ui/listings/{{ listing.id }}/publish" class="inline-form">
+              <input type="hidden" name="return_to" value="/ui/listings/{{ listing.id }}">
+              <button type="submit" class="btn btn-sm btn-primary" data-testid="btn-retry-publish">
+                🔄 Повторить попытку
+              </button>
+            </form>
+            <button type="button" onclick="toggleTasksDrawer(event)" class="btn btn-sm btn-secondary">
+              📋 Открыть журнал задач
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Notice Alerts -->
+  {% if request.query_params.get('notice') == 'delete_forbidden' %}
+    <div class="toast toast-danger" data-testid="alert-delete-forbidden">
+      <span class="toast-icon">⚠️</span>
+      <div class="toast-body"><strong>Удаление заблокировано:</strong> {{ request.query_params.get('reason') or 'Нельзя удалить объявление, пока оно опубликовано на площадке. Сначала снимите его с размещения.' }}</div>
+    </div>
+  {% elif request.query_params.get('notice') == 'reconciled' %}
+    <div class="toast toast-success" data-testid="alert-reconciled">
+      <div class="toast-body"><strong>Ревизия площадок выполнена.</strong> Живых: {{ request.query_params.get('live', '0') }}, истёк срок: {{ request.query_params.get('expired', '0') }}, без ответа: {{ request.query_params.get('failed', '0') }}.</div>
+    </div>
+  {% elif request.query_params.get('notice') == 'reconcile_failed' %}
+    <div class="toast toast-danger" data-testid="alert-reconcile-failed">
+      <div class="toast-body"><strong>Ревизия не выполнена:</strong> площадка не ответила. Статус объявления не изменён. Повторите ревизию.</div>
+    </div>
+  {% elif request.query_params.get('notice') in ('err', 'unsupported') %}
+    <div class="toast toast-danger" data-testid="alert-listing-action-error">
+      <div class="toast-body">{{ request.query_params.get('reason') or 'Действие не выполнено.' }}</div>
+    </div>
+  {% endif %}
+
+  <!-- Header Info -->
+  <div class="card p-3 mb-3">
+    <div class="row-between flex-wrap gap-2">
+      <div>
+        <h1 class="page-title" data-marketplace="{{ listing.marketplace_key }}">{{ listing.marketplace_key | platform_name }}</h1>
+        <div class="text-muted text-sm mt-1">
+          Предмет: <a href="/ui/stock/{{ listing.item_code }}#listings" class="text-accent font-semibold" data-testid="link-item-code">#{{ listing.item_code }} {{ item.title if item else '' }}</a>
+        </div>
+      </div>
+      <div class="text-muted text-xs text-right">
+        {% if listing.first_published_at %}
+          <div>Первое размещение: {{ listing.first_published_at | date_dmy }}</div>
+        {% endif %}
+        {% if listing.expires_at and (listing | listing_term_ended) %}
+          <div data-testid="listing-expiry">Срок на площадке истёк {{ listing.expires_at | date_dmy }}</div>
+        {% elif listing.expires_at %}
+          <div>Срок показа до: {{ listing.expires_at | date_dmy }}</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% set feedback = listing.publish_evidence.get('marketplace_feedback') if listing.publish_evidence else none %}
+  {% if listing.status in ('PUBLISHED', 'ACTIVE') and not (listing | listing_term_ended) and feedback and feedback.get('verified') %}
+    <div class="card p-3 mb-3 border border-success bg-success-soft" data-testid="listing-live-feedback-banner">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div class="text-sm">
+          <span class="font-bold text-success">✓ Данные подтверждены обратной связью с площадки</span>
+          <div class="text-xs text-muted mt-0.5">
+            Цена на площадке: <strong>{{ listing.price }} {{ listing.currency }}</strong>
+            {% if listing.expires_at %} · Срок: <strong>до {{ listing.expires_at | date_dmy }}</strong>{% endif %}
+            {% if listing.last_seen_at %} · Проверено: {{ listing.last_seen_at | date_dmy }}{% endif %}
+          </div>
+        </div>
+        <form method="post" action="/ui/listings/recheck-live" class="inline-form">
+          <input type="hidden" name="item_code" value="{{ listing.item_code }}">
+          <input type="hidden" name="return_to" value="/ui/listings/{{ listing.id }}">
+          <button type="submit" class="btn btn-secondary btn-xs" title="Запросить свежую обратную связь с площадки" data-testid="btn-refresh-feedback">
+            🔄 Проверить обратную связь
+          </button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- 2-Column Layout on Desktop -->
+  <div class="grid-2-col gap-3 mb-4">
+    <!-- Left Column: Edit Form -->
+    <div class="col-main">
+      <form method="post" action="/ui/listings/{{ listing.id }}/save" class="card p-3">
+        <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+        <h2 class="card-title">Содержимое объявления</h2>
+
+        <!-- Title -->
+        <div class="form-group mb-3">
+          <label class="form-label" for="input-listing-title">Заголовок (макс 60 симв.):</label>
+          <input type="text" id="input-listing-title" name="title" value="{{ listing.title or '' }}" maxlength="60" required class="input" data-testid="input-listing-title">
+        </div>
+
+        <!-- Price -->
+        <div class="form-group mb-3">
+          <label class="form-label" for="input-listing-price">Цена ({{ listing.currency }}):</label>
+          <div class="input-action-row gap-2">
+            <input type="number" id="input-listing-price" step="1" name="price" value="{{ listing.price or '0' }}" required class="input flex-1" data-testid="input-listing-price">
+            <button type="submit" formaction="/ui/listings/{{ listing.id }}/free" formmethod="post" class="btn btn-secondary btn-sm" data-testid="btn-give-free">
+              🎁 Бесплатно
+            </button>
+          </div>
+        </div>
+
+        <!-- Category -->
+        <div class="form-group mb-3">
+          <div class="row-between mb-1">
+            <label class="form-label" for="select-listing-category">Категория:</label>
+            <span class="badge badge-neutral text-xs">
+              {{ 'авто' if listing.category_auto else 'вручную' }}
+            </span>
+          </div>
+          {% if category_groups %}
+            <select id="select-listing-category" name="category_key" class="select" data-testid="select-listing-category">
+              {% for grp in category_groups %}
+                <optgroup label="{{ grp.group }}">
+                  {% for opt in grp.options %}
+                    <option value="{{ opt.key }}" {% if listing.category_key == opt.key or listing.category_path == opt.label or (listing.category_key and opt.key.endswith('/' + listing.category_key)) %}selected{% endif %}>
+                      {{ opt.label }}
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endfor %}
+            </select>
+            {% if listing.category_path and listing.category_path != listing.category_key %}
+              <div class="text-muted text-xs mt-1">Путь: <span class="font-semibold">{{ listing.category_path }}</span></div>
+            {% endif %}
+          {% else %}
+            <input type="text" id="select-listing-category" name="category_key" value="{{ listing.category_key or listing.category_path or '' }}" class="input" data-testid="input-listing-category">
+          {% endif %}
+        </div>
+
+        <!-- Description -->
+        <div class="form-group mb-3">
+          <label class="form-label" for="textarea-listing-desc">Описание (язык {{ listing.lang }}):</label>
+          <textarea id="textarea-listing-desc" name="description" rows="6" class="textarea" data-testid="textarea-listing-desc">{{ listing.description or '' }}</textarea>
+        </div>
+
+        <!-- Auto-relist Option -->
+        <div class="card card-nested p-2 mb-3 row-between flex-wrap gap-2">
+          <label for="input-auto-relist" class="cursor-pointer row-center gap-2 m-0 text-sm font-semibold">
+            <input type="checkbox" id="input-auto-relist" name="auto_relist" value="true" {% if listing.auto_relist %}checked{% endif %} class="checkbox" data-testid="checkbox-auto-relist">
+            <span>Автоматически перевыставлять</span>
+          </label>
+          <div>
+            {% if caps.relist %}
+              <span class="badge badge-success text-xs">✓ Поддерживается</span>
+            {% else %}
+              <span class="badge badge-neutral text-xs">— Вручную</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="btn-row gap-2">
+          <button type="submit" name="submit_action" value="save" class="btn btn-primary btn-sm" data-testid="btn-save-listing">
+            {% if listing.status in ('PUBLISHED', 'UPDATING') %}
+              Сохранить на площадке
+            {% else %}
+              Сохранить изменения
+            {% endif %}
+          </button>
+          <button type="submit" name="submit_action" value="save_and_back" class="btn btn-secondary btn-sm" data-testid="btn-save-and-back">
+            Сохранить и вернуться к предмету
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Right Column: Delivery Options & Info -->
+    <div class="col-side">
+      <!-- Delivery Options Card -->
+      <div class="card p-3 mb-3" data-testid="listing-deliveries-card">
+        <h3 class="card-title">Способы доставки для {{ listing.marketplace_key | platform_name }}</h3>
+        <p class="text-muted text-xs mb-2">Отображаются только совместимые способы доставки:</p>
+
+        {% if compatible_deliveries %}
+          <div class="stack-tight mb-2">
+            {% for d in compatible_deliveries %}
+              <div class="row-between p-2 rounded bg-base border-subtle" data-testid="compatible-delivery-row">
+                <div>
+                  <span class="font-semibold text-sm">{{ d.service_name }}</span>
+                  <span class="badge badge-success text-xs ml-1">Совместимо</span>
+                </div>
+                <div class="font-bold text-sm">
+                  {{ d.price }} {{ d.currency or listing.currency }}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="toast toast-warning text-xs p-2 mb-2">
+            ⚠️ Нет настроенных совместимых способов доставки. Настройте доставку в карточке предмета.
+          </div>
+        {% endif %}
+
+        {% if incompatible_deliveries %}
+          <div class="text-dim text-xs mt-2" data-testid="incompatible-delivery-notice">
+            Недоступны на {{ listing.marketplace_key | platform_name }}:
+            {% for incomp in incompatible_deliveries %}
+              <span class="line-through">{{ incomp.service_name }}</span>{% if not loop.last %}, {% endif %}
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Management Card / Status Alerts -->
+      <div class="card p-3">
+        <h3 class="card-title">Управление публикацией</h3>
+
+        {% if listing.status in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+          <div class="toast toast-danger text-xs p-2 mb-2" data-testid="notice-delete-blocked">
+            <strong>⚠️ Удаление заблокировано:</strong> объявление ещё экспонируется на площадке. Чтобы удалить запись, сначала подтвердите снятие с размещения.
+          </div>
+        {% endif %}
+
+        {% if listing.status == 'ARCHIVED' %}
+          <div class="text-muted text-xs p-2 rounded bg-base mb-2" data-testid="notice-listing-archived">
+            Объявление уже снято с площадки (в архиве)
+          </div>
+        {% endif %}
+
+        {% if listing.status == 'EXPIRED' %}
+          <div class="text-muted text-xs p-2 rounded bg-base mb-2" data-testid="notice-relist-needs-approval">
+            Срок на площадке закончился. Чтобы выставить снова, сначала утвердите перевыставление.
+          </div>
+        {% endif %}
+
+        {% if not caps.unpublish %}
+          <div class="text-muted text-xs p-2 rounded bg-base mb-2" data-testid="notice-unpublish-unsupported">
+            Снятие не поддерживается площадкой: снимите вручную
+          </div>
+        {% endif %}
+
+        {% if not caps.relist %}
+          <div class="text-muted text-xs p-2 rounded bg-base mb-2" data-testid="notice-relist-unsupported">
+            Перевыставление не поддерживается площадкой
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% set relist_ready = listing.publish_evidence.get('relist_approved') if listing.publish_evidence else false %}
+  <!-- Bottom Action Bar -->
+  <div class="action-bar" data-testid="listing-action-bar">
+    <div class="action-bar-content">
+      <!-- Publish single listing. An approved ended ad is republished via relist. -->
+      {% if listing.status in ('APPROVED', 'FAILED') and not relist_ready %}
+        <form method="post" action="/ui/listings/{{ listing.id }}/publish" class="inline-form">
+          <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+          <button type="submit" class="btn btn-primary btn-sm" data-testid="btn-publish-listing">
+            🚀 Опубликовать
+          </button>
+        </form>
+      {% endif %}
+
+      <!-- Approval Toggle -->
+      {% if listing.status == 'APPROVED' %}
+        <form method="post" action="/ui/listings/{{ listing.id }}/unapprove" class="inline-form">
+          <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+          <button type="submit" class="btn btn-secondary btn-sm" data-testid="btn-unapprove">
+            Отозвать утверждение
+          </button>
+        </form>
+      {% elif listing.status in ('DRAFT', 'EXPIRED') %}
+        <form method="post" action="/ui/listings/{{ listing.id }}/approve" class="inline-form">
+          <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+          <button type="submit" class="btn btn-primary btn-sm" data-testid="btn-approve">
+            {{ '✓ Утвердить перевыставление' if listing.status == 'EXPIRED' else '✓ Утвердить' }}
+          </button>
+        </form>
+      {% endif %}
+
+      <!-- Unpublish action -->
+      {% if listing.status in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+        {% if listing.status == 'UPDATING' %}
+          <button type="button" class="btn btn-danger btn-sm" disabled data-testid="btn-unpublishing-spinner">
+            Снятие выполняется...
+          </button>
+        {% elif caps.unpublish or listing.status == 'UNPUBLISH_FAILED' %}
+          <form method="post" action="/ui/listings/{{ listing.id }}/unpublish" onsubmit="return confirm('Снять объявление с площадки {{ listing.marketplace_key | platform_name }}?');" class="inline-form">
+            <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+            <button type="submit" class="btn btn-danger btn-sm" data-testid="btn-unpublish">
+              {{ '🔄 Повторить снятие' if listing.status == 'UNPUBLISH_FAILED' else '🗑️ Снять с площадки' }}
+            </button>
+          </form>
+        {% endif %}
+      {% endif %}
+
+      <!-- Relist: a live ad, or an ended ad after approval. -->
+      {% if (caps.relist and listing.status in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED')) or relist_ready %}
+        <form method="post" action="/ui/listings/{{ listing.id }}/relist" onsubmit="return confirm('Перевыставить объявление на {{ listing.marketplace_key | platform_name }}? Старое объявление будет снято и создано заново.');" class="inline-form">
+          <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+          <button type="submit" class="btn btn-secondary btn-sm" data-testid="btn-relist">
+            Перевыставить
+          </button>
+        </form>
+      {% endif %}
+
+      <!-- Delete action -->
+      {% if listing.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+        <form method="post" action="/ui/listings/{{ listing.id }}/delete" onsubmit="return confirm('Удалить эту запись объявления из системы?');" class="inline-form">
+          <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
+          <button type="submit" class="btn btn-danger-text btn-sm" data-testid="btn-delete-listing">
+            Удалить
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
