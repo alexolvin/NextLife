@@ -58,7 +58,7 @@ soupsieve==2.10
 SQLAlchemy==2.0.54
 starlette==1.7.0
 types-psycopg2==2.9.21.20260911
-types-PyYAML==6.0.12.20260906
+types-PyYAML==6.0.12.20261206
 typing_extensions==4.16.0
 typing-inspection==0.4.4
 uvicorn==0.54.0
