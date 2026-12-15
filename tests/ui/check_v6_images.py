@@ -6,9 +6,11 @@ P-R05   действия на каждое фото: выровнять (пов�
        sha256 строки ORIGINAL и байты файла ORIGINAL не меняются.
        Честность: чистящие операции (пыль/фон) запрещены для фото
        дефекта — сервер отдаёт 400, в UI кнопки скрыты.
-P-R06   подсказки по качеству сразу после загрузки («тёмный»,
-       «повёрнуто»); догенерация вариантов под каждую площадку после
-       правки фото; сгенеративно изменённое фото помечено в UI («AI»).
+P-R06   значки качества на самих фото сразу после загрузки
+       («dark», «rotated» на проблемной миниатюре; текстового блока
+       «Подсказки по качеству» больше нет); догенерация вариантов под
+       каждую площадку после правки фото; сгенеративно изменённое фото
+       помечено в UI («AI»).
 
 Окружение (Э-10): копия nextlife_check, чек-сервер 127.0.0.1:8083.
 Определённость:
@@ -16,7 +18,7 @@ P-R06   подсказки по качеству сразу после загр�
   ORIGINAL 1920x1440 -> PROCESSED 1920x1440 -> PUBLISH 1600x1200);
   поворот 90° детерминированно 1600x1200 -> 1200x1600, обрезка 10%
   от поля -> 960x1280;
-- подсказки/догенерация/пометка AI — на предмете 106 (без фото):
+- значки качества/догенерация/пометка AI — на предмете 106 (без фото):
   фикстурные JPEG собираются PIL (тёмный + EXIF orientation 6 и
   яркий нормальный); догенерация гарантированно меняет sha —
   обрезка сдвигает размер 4:3 (1600x1200 -> 1280x960);
@@ -49,10 +51,12 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def _hint_text(ctx) -> str:
+def _quality_marks(ctx, thumb_idx: int) -> list[str]:
+    """Коды значков качества на миниатюре (data-quality бейджей фото)."""
     return ctx.page.evaluate(
-        "() => { const e = document.querySelector("
-        "'[data-testid=\"quality-hints\"]'); return e ? e.textContent : ''; }"
+        "(i) => Array.from(document.querySelectorAll("
+        "'#thumb-item-' + i + ' .thumb-quality-badge')).map(e => e.dataset.quality)",
+        thumb_idx,
     )
 
 
@@ -310,22 +314,30 @@ def p_r06(ctx) -> None:
         ctx.expect(bool(row), f"предмет {HINTS_ITEM} отсутствует в копии")
         orig_attrs = row[0][0]
 
-        # A. Загрузка: подсказки «тёмный» + «повёрнуто» у тёмного EXIF-6,
-        #    у яркого — ни тех, ни других.
+        # A. Загрузка: значки качества на самих фото — у тёмного EXIF-6
+        #    «dark» + «rotated», у яркого нормального значков нет; старого
+        #    текстового блока «Подсказки по качеству» в UI больше нет.
         ctx.nav(f"/ui/items/{HINTS_ITEM}")
         ctx.no_errors()
         dark_path, normal_path = _make_upload_fixtures()
         ctx.page.set_input_files(
-            '#photo-file-input', [str(dark_path), str(normal_path)]
+            '[data-testid="btn-upload-gallery"] input[type="file"]',
+            [str(dark_path), str(normal_path)],
         )
-        ctx.page.click('[data-testid="btn-submit-upload"]')
+        # handleDirectUpload: fetch -> reload страницы; ждём вторую миниатюру.
+        ctx.page.wait_for_selector("#thumb-strip .thumb-card:nth-child(2)", timeout=20000)
         ctx.no_errors()
-        hints = _hint_text(ctx)
-        ctx.expect("тёмный" in hints,
-                   f"нет подсказки «тёмный» для тёмного снимка: {hints[:200]!r}")
-        ctx.expect("повёрнуто" in hints,
-                   f"нет подсказки «повёрнуто» для EXIF-повёрнутого снимка: {hints[:200]!r}")
-        ctx.shot("r06_quality_hints")
+        dark_marks = _quality_marks(ctx, 0)
+        normal_marks = _quality_marks(ctx, 1)
+        ctx.expect("dark" in dark_marks and "rotated" in dark_marks,
+                   f"на тёмном снимке нет значков «dark»/«rotated»: {dark_marks!r}")
+        ctx.expect(not normal_marks,
+                   f"у яркого снимка не должно быть значков качества: {normal_marks!r}")
+        legacy = ctx.page.evaluate(
+            "() => !!document.querySelector('[data-testid=\"quality-hints\"]')"
+        )
+        ctx.expect(not legacy, "старый текстовый блок «Подсказки по качеству» ещё в UI")
+        ctx.shot("r06_quality_badges")
         verdicts = [
             r[0]
             for r in ctx.db(
@@ -397,6 +409,6 @@ def p_r06(ctx) -> None:
 CHECKS = [
     ("P-R05", "Изображения: пер-фото операции, оригинал неизменен, обложка, "
               "дефект-пометка и guard честности (400 на чистку дефекта)", p_r05),
-    ("P-R06", "Изображения: подсказки по качеству после загрузки, "
+    ("P-R06", "Изображения: значки качества на фото после загрузки, "
               "догенерация вариантов под площадки, пометка AI", p_r06),
 ]

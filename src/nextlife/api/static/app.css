@@ -2220,6 +2220,43 @@ select.input-text {
   justify-content: center;
   z-index: 5;
 }
+/* Значки замечаний по качеству: правый нижний угол миниатюры и слайдера. */
+.thumb-quality-marks {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  display: flex;
+  gap: 2px;
+  z-index: 5;
+}
+.thumb-quality-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-sm);
+  background: var(--c-warning);
+  color: var(--c-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  cursor: help;
+}
+.slider-quality-badge {
+  position: absolute;
+  bottom: var(--sp-2);
+  right: var(--sp-2);
+  display: flex;
+  gap: 4px;
+  z-index: 5;
+}
+.slider-quality-badge .thumb-quality-badge {
+  width: 24px;
+  height: 24px;
+}
+.slider-quality-badge svg {
+  width: 15px;
+  height: 15px;
+}
 .thumb-move-bar {
   display: none;
 }

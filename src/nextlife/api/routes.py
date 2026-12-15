@@ -16,6 +16,7 @@ from nextlife.core.secrets import resolve_secret
 from nextlife.core.status import ItemStatus, deal_status_label_ru, status_label_ru
 from nextlife.media.jobs import sync_item_media
 from nextlife.media.pipeline import display_photo_for_chain, logical_photo_chains
+from nextlife.media.quality import normalize_quality_hints
 from nextlife.money.money import format_money
 from nextlife.services.research import build_research_panel
 from nextlife.services.sell import build_draft
@@ -134,8 +135,9 @@ def logical_photo_entries(session: Session, item_code: str) -> list[dict[str, An
         url = resolve_photo_url(photo.path)
         broken = bool(url) and not media_url_exists(url)
         # TZ-NextLife-UI-N2 §4 V6: display_id — цель пер-фото операций;
-        # подсказки по качеству — с корня цепочки (загруженного оригинала).
-        hints = (chain[0].vlm_verdict or {}).get("hints") or []
+        # замечания по качеству — с корня цепочки (загруженного оригинала):
+        # [{code, msg}], код выбирает значок-бейдж на самой фотографии.
+        hints = normalize_quality_hints((chain[0].vlm_verdict or {}).get("hints"))
         # Cache-busting: ?v=sha256[:8] — после любой пер-фото операции
         # (поворот/обрезка/пыль/фон) меняется sha256 → меняется URL → браузер
         # подтягивает свежий файл, а не кэш (иначе кнопки «ничего не меняют»).
