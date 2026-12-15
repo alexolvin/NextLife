@@ -666,10 +666,15 @@ select.input-text {
 .badge-slate   { background: var(--c-surface-3); color: var(--c-text-3); }
 /* Фаза 1.7: красная граница «(< …)» рядом с заголовком «Фото (WxH)» —
    парный токен с заголовком (.card-title): одинаковые кегль и начертание;
-   цвет остаётся красным (badge-danger). */
+   цвет остаётся красным (badge-danger). Коррекция 4: без розового облака —
+   метка inline-текст на baseline заголовка (line-height наследуется, 1.5). */
 #gallery-size-error {
   font-size: var(--fs-base);
   font-weight: 600;
+  background: transparent;
+  padding: 0;
+  display: inline;
+  line-height: inherit;
 }
 
 /* Page Head */
@@ -861,6 +866,8 @@ select.input-text {
 .row { display: flex; align-items: center; gap: var(--sp-2); }
 .row-between { display: flex; align-items: center; justify-content: space-between; }
 .row-center  { display: flex; align-items: center; justify-content: center; }
+/* после .row: равная специфичность, побеждает позднее правило */
+.items-baseline { align-items: baseline; }
 .tight { gap: var(--sp-1); }
 .between { justify-content: space-between; }
 .center { justify-content: center; }

@@ -32,7 +32,7 @@
   {% set fw = first_photo.width | default(none) if first_photo else none %}
   {% set fh = first_photo.height | default(none) if first_photo else none %}
   <div class="row between">
-    <div class="row items-center gap-2">
+    <div class="row items-baseline gap-2">
       <div class="card-title" id="gallery-title" data-testid="gallery-title">Фото{% if fw %} ({{ fw }}×{{ fh }}){% endif %}</div>
       {% if fw and fh and effb and (fw < effb.eff_min_width or fh < effb.eff_min_height) %}
       <span class="badge badge-danger" id="gallery-size-error" data-testid="gallery-size-error">(&lt; {{ effb.eff_min_width }}×{{ effb.eff_min_height }})</span>

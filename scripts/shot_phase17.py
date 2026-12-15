@@ -50,8 +50,19 @@ def main() -> None:
                     const tr = t.getBoundingClientRect();
                     const er = e.getBoundingClientRect();
                     const dy = Math.abs((tr.top + tr.height / 2) - (er.top + er.height / 2));
+                    // Коррекция 4: baseline-совмещение — top-дельты коробок и
+                    // текстовых Range'ов (≈0 при равной высоте коробок).
+                    const rangeTop = el => {
+                        const r = document.createRange();
+                        r.selectNodeContents(el);
+                        return r.getBoundingClientRect().top;
+                    };
                     return {title: cs(t), error: cs(e),
-                            centerYDeltaPx: +dy.toFixed(1), sameLine: dy < 4};
+                            centerYDeltaPx: +dy.toFixed(1), sameLine: dy < 4,
+                            topDeltaPx: +(tr.top - er.top).toFixed(1),
+                            rangeTopDeltaPx: +(rangeTop(t) - rangeTop(e)).toFixed(1),
+                            titleBoxH: +tr.height.toFixed(1),
+                            errBoxH: +er.height.toFixed(1)};
                 }""")
                 print(f"measure-390: {metrics}")
                 # Коррекция 3: жёлтый значок-маркер на миниатюре нарушающего фото.
