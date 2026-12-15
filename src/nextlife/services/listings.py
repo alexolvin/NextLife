@@ -344,7 +344,8 @@ def delete_listing(session: Session, listing_id: str) -> None:
     """Delete listing record from system safely, unlinking FKs.
 
     Closed-loop guard: never allow deletion of a listing while it is published
-    or active on a marketplace (PUBLISHED, UPDATING, UNPUBLISH_FAILED).
+    or active on a marketplace (PUBLISHED, UPDATING, UNPUBLISH_FAILED,
+    ON_MODERATION — the marketplace already accepted it and may still show it).
     """
     listing = session.get(Listing, listing_id)
     if listing:
@@ -352,6 +353,7 @@ def delete_listing(session: Session, listing_id: str) -> None:
             ListingStatus.PUBLISHED.value,
             ListingStatus.UPDATING.value,
             ListingStatus.UNPUBLISH_FAILED.value,
+            ListingStatus.ON_MODERATION.value,
         }
         if listing.status in live_statuses:
             raise ListingDeletionForbiddenError(

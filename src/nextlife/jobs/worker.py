@@ -20,6 +20,7 @@ from nextlife.jobs.worker_handlers import (
     handle_relist_listing,
     handle_unpublish_listing,
     handle_update_listing,
+    handle_verify_listing_live,
     handle_warranty_expire,
 )
 from nextlife.obs.logger import setup_logger
@@ -57,6 +58,8 @@ def dispatch_job(job: Job, session: Session) -> None:
         handle_relist_listing(payload, session)
     elif kind == "WARRANTY_EXPIRE":
         handle_warranty_expire(payload, session)
+    elif kind == "VERIFY_LISTING_LIVE":
+        handle_verify_listing_live(payload, session)
     else:
         logger.info(f"Handler for job kind '{kind}' completed as no-op or simulated.")
 
@@ -130,12 +133,16 @@ def process_one_job(session: Session) -> bool:
 
 
 def _mark_publishing_failed(session: Session, error: str) -> None:
-    """A failed job must not leave the offer spinning in PUBLISHING."""
+    """A failed job must not leave the offer spinning in PUBLISHING/ON_MODERATION."""
     from nextlife.core.status import ListingStatus
     from nextlife.storage.models import Listing
 
     rows = session.scalars(
-        select(Listing).where(Listing.status == ListingStatus.PUBLISHING.value)
+        select(Listing).where(
+            Listing.status.in_(
+                [ListingStatus.PUBLISHING.value, ListingStatus.ON_MODERATION.value]
+            )
+        )
     ).all()
     text = error.strip()[:4000]
     for listing in rows:

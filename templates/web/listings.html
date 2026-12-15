@@ -168,11 +168,11 @@
             {% else %}
               <span class="badge badge-{{ l.status | status_tone }}">{{ l.status | status_label }}</span>
             {% endif %}
-            {% set open_url = l.external_url or (l | marketplace_url) if (l.status in ('PUBLISHED', 'UPDATING') or l.external_url) else None %}
+            {% set open_url = l.external_url or (l | marketplace_url) if (l.status in ('PUBLISHED', 'UPDATING', 'ON_MODERATION') or l.external_url) else None %}
             {% if open_url %}
               <a href="{{ open_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-xs btn-icon" title="Открыть на площадке" data-testid="btn-open-marketplace">↗</a>
             {% endif %}
-            {% if l.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+            {% if l.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED', 'ON_MODERATION') %}
               <form method="post" action="/ui/listings/{{ l.id }}/delete" onsubmit="return confirm('Удалить объявление?');" class="inline-form">
                 <input type="hidden" name="return_to" value="/ui/listings?filter={{ filter_group }}{% if item_code %}&item_code={{ item_code }}{% endif %}{% if q %}&q={{ q }}{% endif %}">
                 <button type="submit" class="btn btn-secondary btn-xs btn-icon" title="Удалить" data-testid="btn-delete-listing">✕</button>

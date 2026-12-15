@@ -72,6 +72,14 @@ deploy-listing-publish:
 	install -o nextlife -g nextlife -m 660 src/nextlife/jobs/worker.py /opt/nextlife/app/src/nextlife/jobs/worker.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/jobs/manager.py /opt/nextlife/app/src/nextlife/jobs/manager.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/aukro_android_publish.py /opt/nextlife/app/src/nextlife/services/aukro_android_publish.py
+	# Phase 2: ON_MODERATION status, closed-loop verification and re-poll chain.
+	install -o nextlife -g nextlife -m 660 src/nextlife/core/status.py /opt/nextlife/app/src/nextlife/core/status.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/api/ui_labels.py /opt/nextlife/app/src/nextlife/api/ui_labels.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/api/routes_listings.py /opt/nextlife/app/src/nextlife/api/routes_listings.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/services/listings_reconcile.py /opt/nextlife/app/src/nextlife/services/listings_reconcile.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/services/listings_sort.py /opt/nextlife/app/src/nextlife/services/listings_sort.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/services/connectors_map.py /opt/nextlife/app/src/nextlife/services/connectors_map.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/services/stock.py /opt/nextlife/app/src/nextlife/services/stock.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/sbazar_android_publish.py /opt/nextlife/app/src/nextlife/services/sbazar_android_publish.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/sbazar_form.py /opt/nextlife/app/src/nextlife/services/sbazar_form.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/sbazar_ui.py /opt/nextlife/app/src/nextlife/services/sbazar_ui.py
@@ -90,6 +98,9 @@ deploy-listing-publish:
 	install -o nextlife -g nextlife -m 660 src/nextlife/connectors/vinted.py /opt/nextlife/app/src/nextlife/connectors/vinted.py
 	install -o nextlife -g nextlife -m 660 templates/web/listing_detail.html /opt/nextlife/app/templates/web/listing_detail.html
 	install -o nextlife -g nextlife -m 660 templates/web/job_batch.html /opt/nextlife/app/templates/web/job_batch.html
+	install -o nextlife -g nextlife -m 660 templates/web/stock_item.html /opt/nextlife/app/templates/web/stock_item.html
+	install -o nextlife -g nextlife -m 660 templates/web/listings.html /opt/nextlife/app/templates/web/listings.html
+	install -o nextlife -g nextlife -m 660 templates/web/base.html /opt/nextlife/app/templates/web/base.html
 	systemctl restart nextlife-web
 	systemctl restart nextlife-worker
 

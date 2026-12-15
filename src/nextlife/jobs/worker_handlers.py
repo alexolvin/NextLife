@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -14,6 +15,13 @@ from nextlife.core.status import ItemStatus, ListingStatus
 from nextlife.storage.models import Item, Listing
 
 logger = logging.getLogger("nextlife.worker.handlers")
+
+# Фаза 2 §2.2 — подтверждение живого объявления после модерации площадки.
+# Aukro держит свежее объявление на модерации ~3.5 ч (prod fbc450cd 10:58),
+# поэтому живость подтверждается цепочкой запланированных job'ов: опрос раз
+# в MODERATION_POLL_INTERVAL_S до потолка MODERATION_MAX_ATTEMPTS.
+MODERATION_POLL_INTERVAL_S = 900
+MODERATION_MAX_ATTEMPTS = 16
 
 
 def _publish_failure(res: dict[str, Any], fallback: str) -> tuple[str, str]:
@@ -28,6 +36,65 @@ def _publish_failure(res: dict[str, Any], fallback: str) -> tuple[str, str]:
         if "Устранение:" in item:
             hint = item.split("Устранение:", 1)[1].strip()
     return text[:4000], hint[:1000]
+
+
+def _apply_marketplace_feedback(listing: Listing, feedback: dict[str, Any]) -> None:
+    """Sync factual parameters with live marketplace feedback and record evidence."""
+    if feedback.get("price") is not None:
+        if not listing.price_base:
+            listing.price_base = listing.price
+        listing.price = Decimal(str(feedback["price"]))
+    if feedback.get("currency"):
+        listing.currency = feedback["currency"]
+    if feedback.get("expires_at"):
+        listing.expires_at = feedback["expires_at"]
+    evidence = dict(listing.publish_evidence or {})
+    evidence["marketplace_feedback"] = {
+        "verified": True,
+        "verified_at": datetime.now(UTC).isoformat(),
+        "price": float(listing.price),
+        "currency": listing.currency,
+        "expires_at": listing.expires_at.isoformat() if listing.expires_at else None,
+        "title": feedback.get("title") or listing.title,
+        "url": listing.external_url,
+    }
+    listing.publish_evidence = evidence
+
+
+def _confirm_listing_published(listing: Listing, session: Session) -> None:
+    """Mark the listing PUBLISHED and propagate the fact to the item."""
+    from nextlife.services.marketplace_shipping import get_marketplace_listing_ttl
+
+    now = datetime.now(UTC)
+    listing.status = ListingStatus.PUBLISHED.value
+    listing.published_at = now
+    if not listing.first_published_at:
+        listing.first_published_at = now
+    if not listing.expires_at:
+        listing.expires_at = now + timedelta(days=get_marketplace_listing_ttl(listing.marketplace_key))
+    listing.last_error_text = None
+    listing.last_error_hint = None
+    item = session.get(Item, listing.item_code)
+    if item and item.status not in (ItemStatus.SOLD.value, ItemStatus.RESERVED.value, ItemStatus.DELETED.value):
+        item.status = ItemStatus.PUBLISHED.value
+
+
+def _schedule_moderation_poll(session: Session, listing: Listing, attempt: int) -> None:
+    """Queue the next VERIFY_LISTING_LIVE poll MODERATION_POLL_INTERVAL_S out."""
+    from nextlife.jobs.manager import create_job
+
+    create_job(
+        session,
+        "VERIFY_LISTING_LIVE",
+        {
+            "listing_id": listing.id,
+            "item_code": listing.item_code,
+            "marketplace_key": listing.marketplace_key,
+            "attempt": attempt,
+        },
+        idempotency_key=f"moderation-poll:{listing.id}:{attempt}",
+        run_after=datetime.now(UTC) + timedelta(seconds=MODERATION_POLL_INTERVAL_S),
+    )
 
 
 def handle_publish_listing(payload: dict[str, Any], session: Session) -> None:
@@ -61,7 +128,6 @@ def handle_publish_listing(payload: dict[str, Any], session: Session) -> None:
     from nextlife.connectors.registry import get_connector
     from nextlife.core.config import load_config
     from nextlife.services.listings_reconcile import fetch_marketplace_listing_feedback
-    from nextlife.services.marketplace_shipping import get_marketplace_listing_ttl
 
     cfg = load_config()
     conn = get_connector(listing.marketplace_key, cfg)
@@ -135,6 +201,18 @@ def handle_publish_listing(payload: dict[str, Any], session: Session) -> None:
             dry_run=False,
             item_code=listing.item_code or "",
         )
+        if res.get("on_moderation"):
+            # Aukro принял объявление и поставил его на модерацию: живого URL
+            # ещё нет. Подтверждение живости вершит цепочка re-poll job'ов
+            # (фаза 2 §2.2), а не этот handler.
+            listing.status = ListingStatus.ON_MODERATION.value
+            if res.get("external_id"):
+                listing.external_id = res["external_id"]
+            listing.last_error_text = None
+            listing.last_error_hint = None
+            session.flush()
+            _schedule_moderation_poll(session, listing, attempt=1)
+            return
         if not res.get("ok"):
             text, hint = _publish_failure(res, "Aukro не опубликовало объявление")
             listing.status = ListingStatus.FAILED.value
@@ -248,70 +326,122 @@ def handle_publish_listing(payload: dict[str, Any], session: Session) -> None:
         session.flush()
         raise RuntimeError(listing.last_error_text)
 
-    # Closed-loop verification and live feedback extraction
-    if listing.external_url and not listing.external_url.rstrip("/").endswith((".cz", ".sk", ".de", ".at", ".com", ".pl")):
-        is_live = False
-        import time
-        from decimal import Decimal
-        feedback: dict[str, Any] = {}
-        for _attempt in range(3):
-            feedback = fetch_marketplace_listing_feedback(listing.external_url, listing.marketplace_key)
-            if feedback.get("is_live"):
-                is_live = True
-                break
-            time.sleep(2.0)
-        if not is_live:
-            listing.status = ListingStatus.FAILED.value
-            if feedback.get("error"):
-                listing.last_error_text = (
-                    f"Ссылка {listing.external_url} получена, но проверка её не открыла: {feedback['error']} "
-                    "Объявление не отмечено опубликованным."
-                )
-                listing.last_error_hint = "Откройте ссылку. Если объявление на месте, повторно отправлять его не нужно."
-            else:
-                listing.last_error_text = (
-                    f"По ссылке {listing.external_url} объявление не найдено. Оно не отмечено опубликованным."
-                )
-                listing.last_error_hint = "Проверьте, не отклонила ли площадка объявление."
+    # Closed-loop verification and live feedback extraction (фаза 2 §2.1):
+    # PUBLISHED только когда площадка сама вернула живое объявление. TLD-suffix
+    # guard раньше пропускал aukro/bazos URL мимо проверки — res.ok оставался
+    # единственным основанием для PUBLISHED.
+    is_live = False
+    import time
+    feedback: dict[str, Any] = {}
+    for _attempt in range(3):
+        feedback = fetch_marketplace_listing_feedback(listing.external_url, listing.marketplace_key)
+        if feedback.get("is_live"):
+            is_live = True
+            break
+        time.sleep(2.0)
+    if not is_live:
+        if feedback.get("moderation"):
+            # Страница объявления существует, но площадка ещё не опубликовала
+            # её: подтверждение живости уходит в цепочку re-poll job'ов (§2.2).
+            listing.status = ListingStatus.ON_MODERATION.value
+            listing.last_error_text = None
+            listing.last_error_hint = None
             session.flush()
-            raise RuntimeError(listing.last_error_text)
+            _schedule_moderation_poll(session, listing, attempt=1)
+            return
+        listing.status = ListingStatus.FAILED.value
+        if feedback.get("error"):
+            listing.last_error_text = (
+                f"Ссылка {listing.external_url} получена, но проверка её не открыла: {feedback['error']} "
+                "Объявление не отмечено опубликованным."
+            )
+            listing.last_error_hint = "Откройте ссылку. Если объявление на месте, повторно отправлять его не нужно."
+        else:
+            listing.last_error_text = (
+                f"По ссылке {listing.external_url} объявление не найдено. Оно не отмечено опубликованным."
+            )
+            listing.last_error_hint = "Проверьте, не отклонила ли площадка объявление."
+        session.flush()
+        raise RuntimeError(listing.last_error_text)
 
-        # Synchronize factual parameters with live marketplace feedback
-        if feedback.get("price") is not None:
-            if not listing.price_base:
-                listing.price_base = listing.price
-            listing.price = Decimal(str(feedback["price"]))
-        if feedback.get("currency"):
-            listing.currency = feedback["currency"]
-        if feedback.get("expires_at"):
-            listing.expires_at = feedback["expires_at"]
-
-        evidence = dict(listing.publish_evidence or {})
-        evidence["marketplace_feedback"] = {
-            "verified": True,
-            "verified_at": datetime.now(UTC).isoformat(),
-            "price": float(listing.price),
-            "currency": listing.currency,
-            "expires_at": listing.expires_at.isoformat() if listing.expires_at else None,
-            "title": feedback.get("title") or listing.title,
-            "url": listing.external_url,
-        }
-        listing.publish_evidence = evidence
-
-    listing.status = ListingStatus.PUBLISHED.value
-    listing.published_at = datetime.now(UTC)
-    if not listing.first_published_at:
-        listing.first_published_at = listing.published_at
-    if not listing.expires_at:
-        ttl = get_marketplace_listing_ttl(listing.marketplace_key)
-        listing.expires_at = listing.published_at + timedelta(days=ttl)
-    listing.last_error_text = None
-    listing.last_error_hint = None
+    # Synchronize factual parameters with live marketplace feedback
+    _apply_marketplace_feedback(listing, feedback)
+    _confirm_listing_published(listing, session)
     session.flush()
 
-    item = session.get(Item, listing.item_code)
-    if item and item.status not in (ItemStatus.SOLD.value, ItemStatus.RESERVED.value, ItemStatus.DELETED.value):
-        item.status = ItemStatus.PUBLISHED.value
+
+def handle_verify_listing_live(payload: dict[str, Any], session: Session) -> None:
+    """Confirm a moderated offer became live on the marketplace (фаза 2 §2.2).
+
+    ON_MODERATION → PUBLISHED once the marketplace page is live; otherwise the
+    next poll is queued MODERATION_POLL_INTERVAL_S later until
+    MODERATION_MAX_ATTEMPTS, then FAILED with the marketplace reason.
+    """
+    listing_id = payload.get("listing_id")
+    listing = session.get(Listing, listing_id)
+    if not listing:
+        return
+    if listing.status not in (ListingStatus.ON_MODERATION.value, ListingStatus.PUBLISHING.value):
+        # Already confirmed, failed or removed elsewhere: the poll is stale.
+        return
+    attempt = int(payload.get("attempt") or 1)
+
+    url = listing.external_url or ""
+    if not url and listing.marketplace_key == "aukro_cz":
+        # The publish probe searched the index for only 30 s while Aukro
+        # moderation lasts ~3.5 h; the re-poll re-searches every cycle.
+        from nextlife.services.aukro_android_publish import find_aukro_live_offer_for_listing
+
+        found_url, found_id = find_aukro_live_offer_for_listing(
+            listing.title or "",
+            str(listing.price_base or listing.price or 0),
+            listing.category_path or listing.category_key or "",
+        )
+        if found_url:
+            listing.external_url = found_url
+            if found_id and not listing.external_id:
+                listing.external_id = found_id
+            url = found_url
+
+    from nextlife.services.listings_reconcile import fetch_marketplace_listing_feedback
+
+    feedback: dict[str, Any] = {}
+    if url:
+        feedback = fetch_marketplace_listing_feedback(url, listing.marketplace_key)
+
+    if url and feedback.get("is_live"):
+        _apply_marketplace_feedback(listing, feedback)
+        _confirm_listing_published(listing, session)
+        session.flush()
+        return
+
+    if attempt >= MODERATION_MAX_ATTEMPTS:
+        if feedback.get("error"):
+            reason = f"проверка не открыла страницу: {feedback['error']}"
+        elif feedback.get("moderation"):
+            reason = "площадка всё ещё показывает объявление на модерации"
+        elif url:
+            reason = f"по ссылке {url} объявление не найдено"
+        else:
+            reason = "объявление так и не появилось в поиске площадки"
+        listing.status = ListingStatus.FAILED.value
+        listing.last_error_text = (
+            f"Площадка не подтвердила живое объявление за {MODERATION_MAX_ATTEMPTS} проверок: {reason}. "
+            "Объявление не отмечено опубликованным."
+        )
+        listing.last_error_hint = "Проверьте объявление на площадке вручную. Если оно там есть, вставьте ссылку вручную."
+        session.flush()
+        raise RuntimeError(listing.last_error_text)
+
+    evidence = dict(listing.publish_evidence or {})
+    evidence["moderation_poll"] = {
+        "attempt": attempt,
+        "checked_at": datetime.now(UTC).isoformat(),
+        "moderation": bool(feedback.get("moderation")),
+    }
+    listing.publish_evidence = evidence
+    session.flush()
+    _schedule_moderation_poll(session, listing, attempt + 1)
 
 
 def handle_unpublish_listing(payload: dict[str, Any], session: Session) -> None:
@@ -378,7 +508,15 @@ def handle_unpublish_listing(payload: dict[str, Any], session: Session) -> None:
         active_cnt = session.scalar(
             select(Listing)
             .where(Listing.item_code == item.code)
-            .where(Listing.status.in_([ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value]))
+            .where(
+                Listing.status.in_(
+                    [
+                        ListingStatus.PUBLISHED.value,
+                        ListingStatus.UPDATING.value,
+                        ListingStatus.ON_MODERATION.value,
+                    ]
+                )
+            )
         )
         if not active_cnt:
             item.status = ItemStatus.READY_FOR_SALE.value
@@ -399,7 +537,12 @@ def handle_relist_listing(payload: dict[str, Any], session: Session) -> None:
         )
     ).all()
     if isinstance(siblings, (list, tuple)):
-        active = {ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value, ListingStatus.QUEUED.value}
+        active = {
+            ListingStatus.PUBLISHED.value,
+            ListingStatus.UPDATING.value,
+            ListingStatus.QUEUED.value,
+            ListingStatus.ON_MODERATION.value,
+        }
         if any(isinstance(s, Listing) and (s.previous_listing_id == old_id or s.status in active) for s in siblings):
             return
 

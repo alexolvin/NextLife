@@ -55,9 +55,9 @@ def screen_listings_list(
             # For a single item, "all" displays all active/draft/approved/published listings
             stmt = stmt.where(Listing.status.notin_([ListingStatus.ARCHIVED.value, "ARCHIVED"]))
         elif filter_group == "all":
-            stmt = stmt.where(Listing.status.in_([ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value]))
+            stmt = stmt.where(Listing.status.in_([ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value, ListingStatus.ON_MODERATION.value]))
         elif filter_group == "published":
-            stmt = stmt.where(Listing.status.in_([ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value]))
+            stmt = stmt.where(Listing.status.in_([ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value, ListingStatus.ON_MODERATION.value]))
         elif filter_group == "errors":
             stmt = stmt.where(
                 Listing.status.in_([ListingStatus.FAILED.value, ListingStatus.UNPUBLISH_FAILED.value])

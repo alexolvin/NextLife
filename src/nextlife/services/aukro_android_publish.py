@@ -194,8 +194,8 @@ def _photo_files(photo_paths: list[str] | None, item_code: str) -> list[Path]:
     return files[:8]
 
 
-def _make_result(ok: bool, steps: list[str], errors: list[str], evidence: str, dry_run: bool, item_code: str, final_url: str = "", external_id: str = "") -> dict[str, Any]:
-    return {"ok": ok, "steps": steps, "errors": errors, "evidence_path": evidence, "final_url": final_url, "external_id": external_id, "dry_run": dry_run, "channel": "android", "item_code": item_code, "timestamp": datetime.now(UTC).isoformat()}
+def _make_result(ok: bool, steps: list[str], errors: list[str], evidence: str, dry_run: bool, item_code: str, final_url: str = "", external_id: str = "", on_moderation: bool = False) -> dict[str, Any]:
+    return {"ok": ok, "steps": steps, "errors": errors, "evidence_path": evidence, "final_url": final_url, "external_id": external_id, "on_moderation": on_moderation, "dry_run": dry_run, "channel": "android", "item_code": item_code, "timestamp": datetime.now(UTC).isoformat()}
 
 
 def shorten_title_smart(title: str, max_len: int = 50) -> str:
@@ -234,6 +234,14 @@ def _prepare_price(price: str, category: str) -> str:
     return str(int(round(float(final_price))))
 
 
+def _prepare_aukro_offer_texts(title: str, price: str, category: str) -> tuple[str, str]:
+    """Aukro title/price preparation shared by publish and moderation re-poll."""
+    cfg = load_config()
+    aukro_caps = getattr(cfg.marketplaces.get("aukro_cz"), "capabilities", {}) or {}
+    max_title_len = int(aukro_caps.get("max_title_len", 50))
+    return shorten_title_smart(title, max_len=max_title_len), _prepare_price(price, category)
+
+
 def find_aukro_live_offer(title: str, expected_price: str = "", max_retries: int = 10) -> tuple[str, str]:
     norm_title = re.sub(r"[^a-z0-9]+", " ", (title or "").translate(_CZ_FOLD).lower()).strip()
     tokens = [w for w in norm_title.split() if len(w) >= 2]
@@ -268,6 +276,13 @@ def find_aukro_live_offer(title: str, expected_price: str = "", max_retries: int
             log.warning("Aukro search attempt %d failed: %s", attempt, exc)
         time.sleep(3.0)
     return "", ""
+
+
+def find_aukro_live_offer_for_listing(title: str, price: str, category: str) -> tuple[str, str]:
+    """Re-poll probe for a moderated offer (фаза 2 §2.2): the same index search
+    as the publish probe, with the publish-path title/price preparation."""
+    short_title, clean_price = _prepare_aukro_offer_texts(title, price, category)
+    return find_aukro_live_offer(short_title, expected_price=clean_price)
 
 
 def _attach_photos(transport: Any, ev: Path, code: str, files: list[Path], w_form: list[dict[str, Any]], steps: list[str]) -> None:
@@ -479,10 +494,8 @@ def aukro_android_publish_listing(
     errors: list[str] = []
     cfg = load_config()
     aukro_caps = getattr(cfg.marketplaces.get("aukro_cz"), "capabilities", {}) or {}
-    max_title_len = int(aukro_caps.get("max_title_len", 50))
     max_body_len = int(aukro_caps.get("max_body_len", 5000))
-    short_title = shorten_title_smart(title, max_len=max_title_len)
-    clean_price = _prepare_price(price, category)
+    short_title, clean_price = _prepare_aukro_offer_texts(title, price, category)
     if not short_title or not description.strip() or not clean_price:
         return _make_result(False, steps, ["Не заполнены обязательные поля: заголовок, описание или цена."], "", dry_run, item_code)
 
@@ -588,6 +601,25 @@ def aukro_android_publish_listing(
             err_line = next((line for line in final_ocr.splitlines() if any(w in line.lower() for w in ["vyplňte", "chyba", "povinné", "vyberte"])), final_ocr[:200])
             errors.append(f"Ошибка валидации формы Aukro: {err_line.strip()}. Устранение: проверьте обязательные поля на скриншоте.")
             return _make_result(False, steps, errors, evidence_path, dry_run, item_code)
+
+        # Aukro accepted the offer but moderates it before going live: the
+        # screen shows «Nabídka bude během chvíle dostupná» (prod fbc450cd —
+        # moderation lasted ~3.5 h). Liveness confirmation moves to the
+        # re-poll job chain (фаза 2 §2.2), not to this 30 s probe.
+        final_low = " ".join(final_ocr.lower().translate(_CZ_FOLD).split())
+        if re.search(r"nabidka bude.{0,40}dostupna", final_low):
+            mod_id = re.search(r"\b(7\d{9}|6\d{9})\b", final_ocr)
+            steps.append("moderation banner «Nabídka bude ... dostupná» on submitted screen")
+            return _make_result(
+                True,
+                steps,
+                [],
+                evidence_path,
+                dry_run,
+                item_code,
+                external_id=mod_id.group(1) if mod_id else "",
+                on_moderation=True,
+            )
 
         final_url, external_id = "", ""
         id_match = re.search(r"\b(7\d{9}|6\d{9})\b", final_ocr)

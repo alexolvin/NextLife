@@ -42,6 +42,7 @@ LISTING_STATUS_LABELS_RU: dict[str, str] = {
     ListingStatus.APPROVED.value: "Утверждён",
     ListingStatus.QUEUED.value: "В очереди",
     ListingStatus.PUBLISHING.value: "Публикуется",
+    ListingStatus.ON_MODERATION.value: "На модерации",
     ListingStatus.PUBLISHED.value: "Опубликован",
     ListingStatus.UPDATING.value: "Обновляется",
     ListingStatus.EXPIRED.value: "Истёк",
@@ -72,6 +73,7 @@ STATUS_TONE_MAP: dict[str, str] = {
     "DISPATCHED": "info",
     "PROCESSED": "info",
     # Warning
+    ListingStatus.ON_MODERATION.value: "warning",
     ListingStatus.EXPIRED.value: "warning",
     ItemStatus.RESERVED.value: "warning",
     ItemStatus.RETURNED.value: "warning",

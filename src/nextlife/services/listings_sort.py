@@ -1,7 +1,7 @@
 """Listings sorting by lifecycle status (§User Request 2026-11-07).
 
 Hierarchy (top to bottom):
-1. Размещенные (PUBLISHED, UPDATING, ACTIVE, PUBLISHING)
+1. Размещенные (PUBLISHED, UPDATING, ACTIVE, PUBLISHING, ON_MODERATION)
 2. Готовые к размещению (APPROVED, QUEUED)
 3. Ошибка размещения (FAILED, UNPUBLISH_FAILED, ERROR, or non-empty last_error_text)
 4. Неразмещаемые / желтые (DRAFT, PENDING_REVIEW, NEW, etc.)
@@ -32,8 +32,8 @@ def listing_sort_priority(listing: Any) -> int:
     status_str = str(status or "").strip().upper()
     has_error = bool(last_error and str(last_error).strip())
 
-    # 1. Размещенные
-    if status_str in ("PUBLISHED", "UPDATING", "ACTIVE", "PUBLISHING"):
+    # 1. Размещенные (ON_MODERATION — уже принятое площадкой объявление)
+    if status_str in ("PUBLISHED", "UPDATING", "ACTIVE", "PUBLISHING", "ON_MODERATION"):
         return 1
 
     # 2. Готовые к размещению

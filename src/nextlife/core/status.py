@@ -36,6 +36,9 @@ class ListingStatus(StrEnum):
     APPROVED = "APPROVED"
     QUEUED = "QUEUED"
     PUBLISHING = "PUBLISHING"
+    # Площадка приняла объявление, но ещё не показала его живым (модерация
+    # Aukro: «Nabídka bude během chvíle dostupná»). Фаза 2 §2.2.
+    ON_MODERATION = "ON_MODERATION"
     PUBLISHED = "PUBLISHED"
     UPDATING = "UPDATING"
     EXPIRED = "EXPIRED"
@@ -294,6 +297,7 @@ STATUS_LABELS_RU: dict[str, str] = {
     "AWAITING_APPROVAL": "Ожидает утверждения",
     "APPROVED": "Утверждён",
     "PUBLISHING": "Публикуется",
+    "ON_MODERATION": "На модерации",
     "PUBLISHED": "Опубликован",
     "PARTIALLY_PUBLISHED": "Частично опубликован",
     "BLOCKED": "Блокирован",

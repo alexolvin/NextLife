@@ -80,11 +80,13 @@ def compute_connectors_map(session: Session) -> list[PlatformConnectorStatus]:
     statuses: list[PlatformConnectorStatus] = []
     now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
 
-    # Check live published listings for lot 130
+    # Check live published listings for lot 130 (ON_MODERATION = площадка уже приняла)
     live_listings = session.scalars(
         select(Listing).where(
             Listing.item_code == "130",
-            Listing.status == ListingStatus.PUBLISHED.value,
+            Listing.status.in_(
+                [ListingStatus.PUBLISHED.value, ListingStatus.ON_MODERATION.value]
+            ),
             Listing.external_url.is_not(None),
         )
     ).all()
@@ -359,10 +361,12 @@ def run_regular_check(session: Session) -> dict[str, Any]:
         "live_listings_checked": 0,
         "search_checked": True,
     }
-    # Query live listings
+    # Query live listings (ON_MODERATION считается принятым площадкой)
     live = session.scalars(
         select(Listing).where(
-            Listing.status == ListingStatus.PUBLISHED.value,
+            Listing.status.in_(
+                [ListingStatus.PUBLISHED.value, ListingStatus.ON_MODERATION.value]
+            ),
             Listing.external_url.is_not(None),
         )
     ).all()

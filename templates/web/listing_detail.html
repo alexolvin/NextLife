@@ -55,6 +55,22 @@
     <script>
       setTimeout(function() { window.location.reload(); }, 3500);
     </script>
+  {% elif listing.status == 'ON_MODERATION' %}
+    <div class="card p-3 mb-3 border border-info bg-info-soft" data-testid="listing-moderation-banner">
+      <div class="row-between items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+          <span class="waiting-circle-spin inline-block">⏳</span>
+          <span>Объявление на модерации — скоро появится на площадке...</span>
+        </div>
+        <button type="button" onclick="toggleTasksDrawer(event)" class="btn btn-xs btn-secondary">
+          📋 Открыть задачи
+        </button>
+      </div>
+      <div class="text-xs text-muted mt-1">Площадка подтвердит объявление автоматически; страница обновится сама.</div>
+    </div>
+    <script>
+      setTimeout(function() { window.location.reload(); }, 30000);
+    </script>
   {% endif %}
 
   <!-- Failure & Error Alerts -->
@@ -284,6 +300,10 @@
           <div class="toast toast-danger text-xs p-2 mb-2" data-testid="notice-delete-blocked">
             <strong>⚠️ Удаление заблокировано:</strong> объявление ещё экспонируется на площадке. Чтобы удалить запись, сначала подтвердите снятие с размещения.
           </div>
+        {% elif listing.status == 'ON_MODERATION' %}
+          <div class="toast toast-danger text-xs p-2 mb-2" data-testid="notice-delete-blocked">
+            <strong>⚠️ Удаление заблокировано:</strong> объявление уже принято площадкой и ждёт подтверждения живости. Дождитесь статуса «Опубликован» или снимите его с размещения.
+          </div>
         {% endif %}
 
         {% if listing.status == 'ARCHIVED' %}
@@ -371,7 +391,7 @@
       {% endif %}
 
       <!-- Delete action -->
-      {% if listing.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+      {% if listing.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED', 'ON_MODERATION') %}
         <form method="post" action="/ui/listings/{{ listing.id }}/delete" onsubmit="return confirm('Удалить эту запись объявления из системы?');" class="inline-form">
           <input type="hidden" name="return_to" value="{{ return_to or ('/ui/stock/' ~ listing.item_code ~ '#listings') }}">
           <button type="submit" class="btn btn-danger-text btn-sm" data-testid="btn-delete-listing">

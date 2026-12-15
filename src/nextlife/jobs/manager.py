@@ -23,6 +23,7 @@ def create_job(
     payload: dict[str, Any],
     batch_id: str | None = None,
     idempotency_key: str | None = None,
+    run_after: datetime | None = None,
 ) -> Job:
     """Create and enqueue a background job."""
     if not idempotency_key:
@@ -34,7 +35,7 @@ def create_job(
         payload=payload,
         state="PENDING",
         attempts=0,
-        run_after=datetime.now(UTC),
+        run_after=run_after or datetime.now(UTC),
         batch_id=batch_id,
         idempotency_key=idempotency_key,
     )

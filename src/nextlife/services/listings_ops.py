@@ -196,7 +196,11 @@ def get_listings_counts(session: Session, item_code: str | None = None) -> dict[
 
     return {
         "all": _c(Listing.status.is_not(None)),
-        "published": _c(Listing.status.in_([ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value])),
+        "published": _c(
+            Listing.status.in_(
+                [ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value, ListingStatus.ON_MODERATION.value]
+            )
+        ),
         "errors": _c(Listing.status.in_([ListingStatus.FAILED.value, ListingStatus.UNPUBLISH_FAILED.value])),
         "approved": _c(Listing.status == ListingStatus.APPROVED.value),
         "drafts": _c(Listing.status == ListingStatus.DRAFT.value),
@@ -213,7 +217,7 @@ def has_duplicate_active_listing_or_job(session: Session, listing: Listing) -> s
     """Return refusal message if a relist/publish job or active sibling already exists."""
     pending_jobs = session.scalars(
         select(Job).where(
-            Job.kind.in_(("RELIST_LISTING", "PUBLISH_LISTING", "UNPUBLISH_LISTING")),
+            Job.kind.in_(("RELIST_LISTING", "PUBLISH_LISTING", "UNPUBLISH_LISTING", "VERIFY_LISTING_LIVE")),
             Job.state.in_(("PENDING", "QUEUED", "RUNNING")),
         )
     ).all()
@@ -241,6 +245,7 @@ def has_duplicate_active_listing_or_job(session: Session, listing: Listing) -> s
             ListingStatus.UNPUBLISH_FAILED.value,
             ListingStatus.QUEUED.value,
             ListingStatus.APPROVED.value,
+            ListingStatus.ON_MODERATION.value,
         }
         for sib in siblings:
             if isinstance(sib, Listing) and (sib.status in active or sib.previous_listing_id == listing.id):

@@ -32,6 +32,7 @@ _READ_FAILED = "Не удалось прочитать ответ площадк
 _OPEN_STATUSES = {
     ListingStatus.PUBLISHED.value,
     ListingStatus.UPDATING.value,
+    ListingStatus.ON_MODERATION.value,
     "ACTIVE",
 }
 
@@ -156,6 +157,17 @@ def fetch_marketplace_listing_feedback(
             m_title = re.search(r"\"name\":\s*\"([^\"]+)\"", html)
             if m_title:
                 title = m_title.group(1)
+            # Aukro moderation banner: the page exists but the marketplace has
+            # not published the offer yet («Nabídka bude během chvíle dostupná»,
+            # prod fbc450cd). Not live until the banner is gone.
+            if re.search(r"nab\w+dka bude.{0,40}dostupn", body_text):
+                return {
+                    "is_live": False,
+                    "moderation": True,
+                    "title": title,
+                    "url": url,
+                    "verified_at": now.isoformat(),
+                }
             if _aukro_ended(html, body_text, expires_at, now):
                 return {
                     "is_live": False,

@@ -216,7 +216,7 @@ def get_stock_item(session: Session, code: str) -> dict[str, Any]:
                 "currency": listing_row.currency,
                 "lang": listing_row.lang,
                 "is_approved": listing_row.status == ListingStatus.APPROVED.value,
-                "external_url": listing_row.external_url or (get_marketplace_base_url(listing_row.marketplace_key) if listing_row.status in (ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value) else None),
+                "external_url": listing_row.external_url or (get_marketplace_base_url(listing_row.marketplace_key) if listing_row.status in (ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value, ListingStatus.ON_MODERATION.value) else None),
                 "last_error_text": listing_row.last_error_text,
                 "last_error_hint": listing_row.last_error_hint,
                 "published_at": listing_row.published_at.isoformat() if listing_row.published_at else None,

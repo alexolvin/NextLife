@@ -903,6 +903,15 @@ function stockItemMaster(itemCode) {
                       Задачи
                     </button>
                   </div>
+                {% elif l.status == 'ON_MODERATION' %}
+                  <div class="mt-2 p-1.5 bg-info-soft border border-info rounded text-xs flex items-center justify-between gap-2" data-testid="listing-moderation-status">
+                    <span class="flex items-center gap-1 font-medium text-info-dk">
+                      <span class="waiting-circle-spin inline-block">⏳</span> Объявление на модерации...
+                    </span>
+                    <button type="button" onclick="toggleTasksDrawer(event)" class="btn btn-xs btn-secondary">
+                      Задачи
+                    </button>
+                  </div>
                 {% endif %}
 
                 {% if l.status == 'FAILED' or l.last_error_text %}
@@ -917,7 +926,7 @@ function stockItemMaster(itemCode) {
 
               <!-- Bottom Actions Frame: Equal width pictogram buttons filling 100% -->
               <div class="card-actions-bar" data-testid="listing-card-actions">
-                {% if l.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED') %}
+                {% if l.status not in ('PUBLISHED', 'UPDATING', 'UNPUBLISH_FAILED', 'ON_MODERATION') %}
                   <form method="post" action="/ui/listings/{{ l.id }}/delete" onsubmit="return confirm('Удалить объявление для площадки {{ l.marketplace_key | platform_name }}?');">
                     <input type="hidden" name="return_to" value="/ui/stock/{{ item.code }}#listings">
                     <button type="submit" class="card-action-btn action-danger"
@@ -948,7 +957,7 @@ function stockItemMaster(itemCode) {
                 </a>
 
                 <!-- Внешняя ссылка на площадку (если есть или если статус PUBLISHED/UPDATING) -->
-                {% set open_url = l.external_url or (l | marketplace_url) if (l.status in ('PUBLISHED', 'UPDATING') or l.external_url) else None %}
+                {% set open_url = l.external_url or (l | marketplace_url) if (l.status in ('PUBLISHED', 'UPDATING', 'ON_MODERATION') or l.external_url) else None %}
                 {% if open_url %}
                   <a href="{{ open_url }}" target="_blank" rel="noopener"
                      class="card-action-btn action-primary"
