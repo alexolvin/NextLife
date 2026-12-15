@@ -219,6 +219,8 @@ def get_stock_item(session: Session, code: str) -> dict[str, Any]:
                 "external_url": listing_row.external_url or (get_marketplace_base_url(listing_row.marketplace_key) if listing_row.status in (ListingStatus.PUBLISHED.value, ListingStatus.UPDATING.value, ListingStatus.ON_MODERATION.value) else None),
                 "last_error_text": listing_row.last_error_text,
                 "last_error_hint": listing_row.last_error_hint,
+                # Фаза 1.7: фото объявления — для проверки границ разрешения до публикации.
+                "photo_ids": listing_row.photo_ids or [],
                 "published_at": listing_row.published_at.isoformat() if listing_row.published_at else None,
                 "expires_at": listing_row.expires_at.isoformat() if listing_row.expires_at else None,
                 "publish_evidence": listing_row.publish_evidence or {},

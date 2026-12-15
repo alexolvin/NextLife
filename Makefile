@@ -101,6 +101,12 @@ deploy-listing-publish:
 	install -o nextlife -g nextlife -m 660 templates/web/stock_item.html /opt/nextlife/app/templates/web/stock_item.html
 	install -o nextlife -g nextlife -m 660 templates/web/listings.html /opt/nextlife/app/templates/web/listings.html
 	install -o nextlife -g nextlife -m 660 templates/web/base.html /opt/nextlife/app/templates/web/base.html
+	# Phase 1.7: интерфейс фото + разрешение до публикации.
+	install -o nextlife -g nextlife -m 660 src/nextlife/media/profiles.py /opt/nextlife/app/src/nextlife/media/profiles.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/api/routes.py /opt/nextlife/app/src/nextlife/api/routes.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/api/routes_stock.py /opt/nextlife/app/src/nextlife/api/routes_stock.py
+	install -o nextlife -g nextlife -m 660 templates/web/_photo_gallery.html /opt/nextlife/app/templates/web/_photo_gallery.html
+	install -o nextlife -g nextlife -m 660 src/nextlife/api/static/app.css /opt/nextlife/app/src/nextlife/api/static/app.css
 	systemctl restart nextlife-web
 	systemctl restart nextlife-worker
 

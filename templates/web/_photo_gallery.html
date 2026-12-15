@@ -13,6 +13,8 @@
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="16" y1="8" x2="9.5" y2="14.5"></line><polyline points="9.5 10 9.5 14.5 14 14.5"></polyline></svg>
 {%- elif code == 'blurry' -%}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2.7"></circle><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"></circle></svg>
+{%- elif code == 'size' -%}
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="10" y1="14" x2="3" y2="21"></line><line x1="14" y1="10" x2="21" y2="3"></line></svg>
 {%- else -%}
 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
 {%- endif -%}
@@ -20,9 +22,26 @@
 
 <div class="card card-nested p-3" id="gallery-card">
   <div class="stack-3">
+  {# Фаза 1.7: заголовок «Фото (WxH)» — WxH первого (предпросмотренного) фото;
+     красное сообщение — вне эффективных границ пересечения площадок.
+     Счётчик «N из 8 фото» убран: позицию уже показывает slider-counter. #}
+  {% set effb = get_effective_photo_bounds() if get_effective_photo_bounds is defined else {} %}
+  {% set first_photo = photos[0] if photos else none %}
+  {# width/height есть у фото из logical_photo_entries; самодельные записи
+     (тесты рендера шаблона) могут их не содержать — default(none) гасит Undefined. #}
+  {% set fw = first_photo.width | default(none) if first_photo else none %}
+  {% set fh = first_photo.height | default(none) if first_photo else none %}
   <div class="row between">
-    <div class="card-title">Фотогалерея ({{ photos|length }}/8)</div>
-    <span class="fs-xs text-muted">{{ photos|length }} из 8 фото</span>
+    <div class="row items-center gap-2">
+      <div class="card-title" id="gallery-title" data-testid="gallery-title">Фото{% if fw %} ({{ fw }}×{{ fh }}){% endif %}</div>
+      {% if fw and fh and effb and (fw < effb.eff_min_width or fh < effb.eff_min_height) %}
+      <span class="badge badge-danger" id="gallery-size-error" data-testid="gallery-size-error">(&lt; {{ effb.eff_min_width }}×{{ effb.eff_min_height }})</span>
+      {% elif fw and fh and effb and (fw > effb.eff_max_width or fh > effb.eff_max_height) %}
+      <span class="badge badge-danger" id="gallery-size-error" data-testid="gallery-size-error">(&gt; {{ effb.eff_max_width }}×{{ effb.eff_max_height }})</span>
+      {% else %}
+      <span class="badge badge-danger hidden" id="gallery-size-error" data-testid="gallery-size-error"></span>
+      {% endif %}
+    </div>
   </div>
 
   {% if photos|length >= 8 %}
@@ -66,8 +85,18 @@
       {% if photo.ai %}
       <span class="thumb-ai-badge" data-testid="photo-ai-mark" title="Изображение изменено генеративно">AI</span>
       {% endif %}
-      {% if photo.hints %}
+      {# Коррекция 3 (15.12): маркер нарушения разрешения — жёлтый значок на
+         миниатюре, объединённый в общую группу значков (thumb-quality-marks) с
+         существующим бейджем: только значок, без размеров и текста; тултип —
+         граница пересечения и число нарушающих площадок. #}
+      {% set sv = photo.size_violation | default(none) %}
+      {% if sv or photo.hints %}
       <span class="thumb-quality-marks" data-testid="photo-quality-marks">
+        {% if sv %}
+        {% set n = sv.count %}
+        {% set word = 'площадок' if (11 <= (n % 100) <= 14) or ((n % 10) in (0, 5, 6, 7, 8, 9)) else ('площадка' if (n % 10) == 1 else 'площадки') %}
+        <span class="thumb-size-badge" data-testid="photo-size-mark-{{ loop.index0 }}" title="{{ sv.msg }} · нарушают {{ n }} {{ word }}" aria-label="Нарушение разрешения: {{ sv.msg }}, нарушают {{ n }} {{ word }}">{{ quality_icon('size') }}</span>
+        {% endif %}
         {% for hint in photo.hints %}
         <span class="thumb-quality-badge" data-quality="{{ hint.code }}" title="{{ hint.msg }}" aria-label="Замечание к качеству: {{ hint.msg }}">{{ quality_icon(hint.code) }}</span>
         {% endfor %}
@@ -207,9 +236,17 @@
 (function() {
   const MISSING_SRC = "{{ missing_src }}";
   const UPLOAD_LIMITS = {{ (get_photo_upload_limits() if get_photo_upload_limits is defined else {}) | tojson }};
+  // Фаза 1.7: эффективные границы разрешения (пересечение площадок) —
+  // красное сообщение «(< minW×minH)» / «(> maxW×maxH)» рядом с заголовком.
+  const EFF_BOUNDS = {{ (get_effective_photo_bounds() if get_effective_photo_bounds is defined else {}) | tojson }};
+  // Отчёт о нарушителях по позициям галереи — тултип красного сообщения.
+  const violatorsByIndex = {};
+  {{ (photo_size_report if photo_size_report is defined else []) | tojson }}.forEach(function(r) {
+    violatorsByIndex[r.index] = r.violators.map(function(v) { return v.name; }).join(', ');
+  });
   let photos = [
     {% for photo in photos %}
-    { url: "{{ photo.url }}", role: "{{ photo.role }}", label: "{{ role_labels.get(photo.role, 'Фото') }}", display_id: "{{ photo.display_id or photo.id }}", broken: {{ 'true' if photo.broken else 'false' }}, is_cover: {{ 'true' if photo.is_cover else 'false' }} },
+    { url: "{{ photo.url }}", role: "{{ photo.role }}", label: "{{ role_labels.get(photo.role, 'Фото') }}", display_id: "{{ photo.display_id or photo.id }}", broken: {{ 'true' if photo.broken else 'false' }}, is_cover: {{ 'true' if photo.is_cover else 'false' }}, width: {{ photo.width or 0 }}, height: {{ photo.height or 0 }} },
     {% endfor %}
   ];
   const itemCode = "{{ item.code }}";
@@ -334,6 +371,34 @@
       const marks = activeCard ? activeCard.querySelectorAll('.thumb-quality-badge') : [];
       marks.forEach(m => qualitySlot.appendChild(m.cloneNode(true)));
       qualitySlot.classList.toggle('hidden', marks.length === 0);
+    }
+
+    // Фаза 1.7: заголовок «Фото (WxH)» активного фото и красная граница
+    // разрешения — пересчёт при каждом переключении слайда.
+    const titleEl = document.getElementById('gallery-title');
+    if (titleEl) {
+      titleEl.textContent = 'Фото' + (cur.width ? ' (' + cur.width + '×' + cur.height + ')' : '');
+    }
+    const sizeErr = document.getElementById('gallery-size-error');
+    if (sizeErr) {
+      let sizeMsg = '';
+      if (EFF_BOUNDS && EFF_BOUNDS.eff_min_width && cur.width) {
+        if (cur.width < EFF_BOUNDS.eff_min_width || cur.height < EFF_BOUNDS.eff_min_height) {
+          sizeMsg = '(< ' + EFF_BOUNDS.eff_min_width + '×' + EFF_BOUNDS.eff_min_height + ')';
+        } else if (cur.width > EFF_BOUNDS.eff_max_width || cur.height > EFF_BOUNDS.eff_max_height) {
+          sizeMsg = '(> ' + EFF_BOUNDS.eff_max_width + '×' + EFF_BOUNDS.eff_max_height + ')';
+        }
+      }
+      if (sizeMsg) {
+        sizeErr.textContent = sizeMsg;
+        const violNames = violatorsByIndex[currentIndex + 1];
+        sizeErr.title = violNames ? 'Нарушают: ' + violNames : '';
+        sizeErr.classList.remove('hidden');
+      } else {
+        sizeErr.textContent = '';
+        sizeErr.title = '';
+        sizeErr.classList.add('hidden');
+      }
     }
 
     document.querySelectorAll('.thumb-card').forEach((el, i) => {

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,20 @@ class UploadPhotoRequirements(BaseModel):
     max_dimension: int
     max_file_bytes: int
     process_max_dimension: int
+    marketplaces_checked: list[str] = Field(default_factory=list)
+
+
+class EffectivePhotoBounds(BaseModel):
+    """Пересечение границ по каждому измерению для всех post-площадок (Фаза 1.7, корр. 4').
+
+    eff_min — по каждому измерению MAX из минимальных требований площадок;
+    eff_max — по каждому измерению MIN из максимальных требований площадок.
+    """
+
+    eff_min_width: int
+    eff_min_height: int
+    eff_max_width: int
+    eff_max_height: int
     marketplaces_checked: list[str] = Field(default_factory=list)
 
 
@@ -132,14 +147,18 @@ def load_marketplace_media_profile(
     return profile, profile_hash
 
 
-def compute_upload_photo_requirements(
+@lru_cache(maxsize=8)
+def publishable_media_profiles(
     custom_config_dir: Path | str | None = None,
     defaults_file: Path | None = None,
-) -> UploadPhotoRequirements:
-    """Compute unified min/max photo upload requirements across all publishable marketplaces."""
-    cfg_dir = Path(custom_config_dir) if custom_config_dir else (CONFIG_DIR / "marketplaces")
-    defaults = load_conservative_defaults(defaults_file=defaults_file)
+) -> list[MediaProfile]:
+    """Профили всех площадок с возможностью публикации (enabled != False, post=True).
 
+    Единственный источник перечня площадок для расчёта требований загрузки
+    и эффективных границ разрешения (Фаза 1.7). Кэшируется: конфиг не меняется
+    в рантайме.
+    """
+    cfg_dir = Path(custom_config_dir) if custom_config_dir else (CONFIG_DIR / "marketplaces")
     profiles: list[MediaProfile] = []
     if cfg_dir.exists():
         for mp_file in sorted(cfg_dir.glob("*.yaml")):
@@ -161,6 +180,16 @@ def compute_upload_photo_requirements(
                 defaults_file=defaults_file,
             )
             profiles.append(prof)
+    return profiles
+
+
+def compute_upload_photo_requirements(
+    custom_config_dir: Path | str | None = None,
+    defaults_file: Path | None = None,
+) -> UploadPhotoRequirements:
+    """Compute unified min/max photo upload requirements across all publishable marketplaces."""
+    defaults = load_conservative_defaults(defaults_file=defaults_file)
+    profiles = publishable_media_profiles(custom_config_dir, defaults_file)
 
     if not profiles:
         min_w = int(defaults.get("min_width", 800))
@@ -184,6 +213,50 @@ def compute_upload_photo_requirements(
         process_max_dimension=int(defaults.get("process_max_dimension", 1600)),
         marketplaces_checked=[p.marketplace_key for p in profiles],
     )
+
+
+def compute_effective_photo_bounds(
+    custom_config_dir: Path | str | None = None,
+    defaults_file: Path | None = None,
+) -> EffectivePhotoBounds:
+    """Эффективные границы разрешения фото — пересечение всех post-площадок (корр. 4').
+
+    eff_min_w/h — по каждому измерению MAX из минимальных требований площадок
+    (фото должно быть не меньше худшего минимума);
+    eff_max_w/h — по каждому измерению MIN из максимальных требований площадок.
+    """
+    profiles = publishable_media_profiles(custom_config_dir, defaults_file)
+    defaults = load_conservative_defaults(defaults_file=defaults_file)
+    if not profiles:
+        return EffectivePhotoBounds(
+            eff_min_width=int(defaults.get("min_width", 800)),
+            eff_min_height=int(defaults.get("min_height", 600)),
+            eff_max_width=int(defaults.get("max_width", 1920)),
+            eff_max_height=int(defaults.get("max_height", 1440)),
+            marketplaces_checked=[],
+        )
+    return EffectivePhotoBounds(
+        eff_min_width=max(p.min_width for p in profiles),
+        eff_min_height=max(p.min_height for p in profiles),
+        eff_max_width=min(p.max_width for p in profiles),
+        eff_max_height=min(p.max_height for p in profiles),
+        marketplaces_checked=[p.marketplace_key for p in profiles],
+    )
+
+
+def photo_violates_marketplace(width: int, height: int, profile: MediaProfile) -> str | None:
+    """Причина нарушения индивидуальных границ площадки для фото WxH. None — не нарушает."""
+    if width < profile.min_width or height < profile.min_height:
+        return (
+            f"{width}×{height} px — меньше минимума площадки "
+            f"{profile.min_width}×{profile.min_height} px"
+        )
+    if width > profile.max_width or height > profile.max_height:
+        return (
+            f"{width}×{height} px — больше максимума площадки "
+            f"{profile.max_width}×{profile.max_height} px"
+        )
+    return None
 
 
 def validate_uploaded_photo_file(

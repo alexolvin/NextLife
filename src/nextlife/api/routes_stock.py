@@ -94,6 +94,74 @@ def _listing_row_status(status: str) -> str:
     return status
 
 
+def _attach_photo_size_violations(
+    entries: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Фаза 1.7: отчёт о нарушении границ разрешения фото.
+
+    Каждому фото галереи — список нарушающих площадок с индивидуальными
+    границами и русской причиной (единый источник — media/profiles.py).
+    Нарушающему фото additionally attaches `size_violation` — сообщение о
+    границе пересечения и число нарушающих площадок: жёлтый значок-маркер
+    миниатюры (коррекция 3, 15.12) и тултип красного сообщения слайдера.
+    """
+    from nextlife.api.ui_labels import platform_name
+    from nextlife.media.profiles import (
+        compute_effective_photo_bounds,
+        photo_violates_marketplace,
+        publishable_media_profiles,
+    )
+
+    report: list[dict[str, Any]] = []
+    profiles = publishable_media_profiles()
+    bounds = compute_effective_photo_bounds()
+    for idx, entry in enumerate(entries):
+        # Самодельные записи фото (рендер-тесты шаблона) могут не содержать
+        # размеров — фото без разрешения границу нарушить не может.
+        width = entry.get("width")
+        height = entry.get("height")
+        if width is None or height is None:
+            continue
+        violators = []
+        for prof in profiles:
+            reason = photo_violates_marketplace(width, height, prof)
+            if reason:
+                violators.append({
+                    "key": prof.marketplace_key,
+                    "name": platform_name(prof.marketplace_key),
+                    "reason": reason,
+                })
+        if violators:
+            # Нарушение индивидуальной границы влечёт нарушение и границы
+            # пересечения: min площадки ≥ eff_min, max площадки ≥ eff_max.
+            if width < bounds.eff_min_width or height < bounds.eff_min_height:
+                msg = f"< {bounds.eff_min_width}×{bounds.eff_min_height}"
+            else:
+                msg = f"> {bounds.eff_max_width}×{bounds.eff_max_height}"
+            entry["size_violation"] = {"msg": msg, "count": len(violators)}
+            report.append({"index": idx + 1, "display_id": entry.get("display_id"), "violators": violators})
+    return report
+
+
+def _listing_photo_violations(session: Any, listing: dict[str, Any]) -> list[dict[str, Any]]:
+    """Нарушение индивидуальных границ площадки для фото объявления (обнаружение при формировании)."""
+    from nextlife.media.profiles import load_marketplace_media_profile, photo_violates_marketplace
+    from nextlife.storage.models import ItemPhoto
+
+    prof, _ = load_marketplace_media_profile(listing["marketplace_key"])
+    violations: list[dict[str, Any]] = []
+    for pid in listing.get("photo_ids") or []:
+        ph = session.get(ItemPhoto, pid)
+        if not ph:
+            continue
+        reason = photo_violates_marketplace(ph.width, ph.height, prof)
+        if reason:
+            violations.append(
+                {"photo_id": ph.id, "width": ph.width, "height": ph.height, "reason": reason}
+            )
+    return violations
+
+
 def _item_screen_context(request: Request, code: str | None, notice: str | None, **extra: Any) -> dict[str, Any]:
     ctx: dict[str, Any] = {
         "request": request,
@@ -122,6 +190,11 @@ def _item_screen_context(request: Request, code: str | None, notice: str | None,
             item["photos"] = entries
             # _photo_gallery.html обращается к верхнеуровневому `photos`.
             extra["photos"] = entries
+            # Фаза 1.7: отчёт о нарушении границ разрешения — «Требования площадок».
+            extra["photo_size_report"] = _attach_photo_size_violations(entries)
+            # Фаза 1.7: нарушение границ у фото каждого объявления — карточка объявления.
+            for listing in item["listings"]:
+                listing["photo_size_violations"] = _listing_photo_violations(session, listing)
             item["thumb_url"] = entries[0]["url"] if entries and not entries[0]["broken"] else None
             # Конструктор перевозчиков (§3.3): тот же сервис shipping_options.
             try:

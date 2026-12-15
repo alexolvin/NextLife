@@ -362,7 +362,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 1: PRICE RESEARCH (#price) ================= -->
-  <div x-show="activeTab === '#price'" data-testid="stage-price-panel" class="stack-md">
+  <div id="price" x-show="activeTab === '#price'" data-testid="stage-price-panel" class="stack-md">
     <div class="card p-3">
       <h2 class="section-title">Этап 1. Оценка цены аналогов</h2>
 
@@ -597,7 +597,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 2: PHOTOS (#photos) ================= -->
-  <div x-show="activeTab === '#photos'" data-testid="stage-photos-panel" class="stack-3">
+  <div id="photos" x-show="activeTab === '#photos'" data-testid="stage-photos-panel" class="stack-3">
     <div class="card p-3">
       <div class="row-between items-center mb-3">
         <h2 class="section-title m-0">Этап 2. Фотографии</h2>
@@ -629,7 +629,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 3: МГХ (#mgh) ================= -->
-  <div x-show="activeTab === '#mgh'" data-testid="stage-mgh-panel" class="stack-3">
+  <div id="mgh" x-show="activeTab === '#mgh'" data-testid="stage-mgh-panel" class="stack-3">
     <div class="card p-3">
       <h2 class="section-title mb-3">Этап 3. МГХ (массо-габаритные характеристики)</h2>
       <form method="POST" action="/api/stock/{{ item.code }}" class="stack-3" data-testid="mgh-form">
@@ -693,7 +693,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 4: ДОСТАВКА (#shipping) ================= -->
-  <div x-show="activeTab === '#shipping'" data-testid="stage-shipping-panel" class="stack-3">
+  <div id="shipping" x-show="activeTab === '#shipping'" data-testid="stage-shipping-panel" class="stack-3">
     <!-- Frame 1: Shipping Policy Frame -->
     <div class="card p-3 mb-4" data-testid="shipping-policy-frame">
       <h2 class="section-title mb-2">Этап 4. Доставка</h2>
@@ -743,7 +743,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 5: DESCRIBE (#describe) ================= -->
-  <div x-show="activeTab === '#describe'" data-testid="stage-describe-panel" class="stack-3">
+  <div id="describe" x-show="activeTab === '#describe'" data-testid="stage-describe-panel" class="stack-3">
     <!-- Ready for sale Checklist (§5.5.5) -->
     <div class="card p-3 mb-3" data-testid="checklist-card">
       <h3 class="section-title mb-2">Чек-лист «Готов к продаже»</h3>
@@ -785,7 +785,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 6: LISTINGS (#listings) ================= -->
-  <div x-show="activeTab === '#listings'" data-testid="stage-listings-panel" class="stack-3">
+  <div id="listings" x-show="activeTab === '#listings'" data-testid="stage-listings-panel" class="stack-3">
     <div class="card p-3" data-testid="stock-listings">
       <div class="row-between items-center mb-3 flex-wrap gap-2">
         <h2 class="section-title m-0">Этап 6. Объявления на площадках ({{ item.listings_count }})</h2>
@@ -920,6 +920,17 @@ function stockItemMaster(itemCode) {
                     {% if l.last_error_hint %}
                       <div class="text-dim mt-0.5">💡 {{ l.last_error_hint }}</div>
                     {% endif %}
+                  </div>
+                {% endif %}
+
+                {# Фаза 1.7: нарушение индивидуальных границ разрешения — обнаружение
+                   при формировании объявления (prepublish), красная ошибка + ссылка на #photos. #}
+                {% if l.photo_size_violations %}
+                  <div class="mt-2 p-2 bg-danger-soft border border-danger rounded text-xs" data-testid="listing-photo-size-error">
+                    {% for v in l.photo_size_violations %}
+                      <div class="font-semibold text-danger">⚠️ Фото {{ v.photo_id }}: {{ v.reason }}</div>
+                    {% endfor %}
+                    <a href="#photos" class="text-accent hover:underline inline-block mt-0.5" data-testid="listing-photo-size-fix-link">📷 Исправить размеры фото →</a>
                   </div>
                 {% endif %}
               </div>
@@ -1111,7 +1122,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 7: SALE (#sale) ================= -->
-  <div x-show="activeTab === '#sale'" data-testid="stage-sale-panel" class="stack-3">
+  <div id="sale" x-show="activeTab === '#sale'" data-testid="stage-sale-panel" class="stack-3">
     <div class="card p-3">
       <h2 class="section-title mb-3">Этап 7. Продажа</h2>
 
@@ -1170,7 +1181,7 @@ function stockItemMaster(itemCode) {
   </div>
 
   <!-- ================= STAGE 8: WARRANTY (#warranty) ================= -->
-  <div x-show="activeTab === '#warranty'" data-testid="stage-warranty-panel" class="stack-3">
+  <div id="warranty" x-show="activeTab === '#warranty'" data-testid="stage-warranty-panel" class="stack-3">
     <div class="card p-3">
       <h2 class="section-title mb-3">Этап 8. Гарантия</h2>
 

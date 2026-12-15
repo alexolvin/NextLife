@@ -664,6 +664,13 @@ select.input-text {
 .badge-danger  { background: var(--c-danger-bg); color: var(--c-danger-text); }
 .badge-secondary { background: var(--c-surface-3); color: var(--c-text-muted); }
 .badge-slate   { background: var(--c-surface-3); color: var(--c-text-3); }
+/* Фаза 1.7: красная граница «(< …)» рядом с заголовком «Фото (WxH)» —
+   парный токен с заголовком (.card-title): одинаковые кегль и начертание;
+   цвет остаётся красным (badge-danger). */
+#gallery-size-error {
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
 
 /* Page Head */
 .page-head {
@@ -2229,7 +2236,10 @@ select.input-text {
   gap: 2px;
   z-index: 5;
 }
-.thumb-quality-badge {
+/* Коррекция 3 (15.12): жёлтый значок-маркер нарушения разрешения сливается
+   со слотом значков качества — одна жёлтая метка, только значок, тултип. */
+.thumb-quality-badge,
+.thumb-size-badge {
   width: 18px;
   height: 18px;
   border-radius: var(--r-sm);

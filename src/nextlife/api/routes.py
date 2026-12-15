@@ -40,10 +40,16 @@ templates.env.globals["app_version"] = get_version_str()
 templates.env.filters["status_ru"] = status_label_ru
 templates.env.filters["deal_status_ru"] = deal_status_label_ru
 from nextlife.api.ui_labels import listing_term_ended, register_ui_filters
-from nextlife.media.profiles import compute_upload_photo_requirements
+from nextlife.media.profiles import (
+    compute_effective_photo_bounds,
+    compute_upload_photo_requirements,
+)
 
 register_ui_filters(templates.env)
 templates.env.globals["get_photo_upload_limits"] = lambda: compute_upload_photo_requirements().model_dump()
+# Фаза 1.7: эффективные границы разрешения (пересечение площадок) — для JS-проверки
+# выбранного фото и серверного рендера красного сообщения рядом с заголовком.
+templates.env.globals["get_effective_photo_bounds"] = lambda: compute_effective_photo_bounds().model_dump()
 
 
 def format_date_dmy(val: Any) -> str:
@@ -152,6 +158,10 @@ def logical_photo_entries(session: Session, item_code: str) -> list[dict[str, An
             "ai": bool(photo.ai_generated),
             "is_cover": (idx == 0),
             "hints": hints,
+            # Фаза 1.7: разрешение фото — заголовок «Фото (WxH)» и проверка
+            # границ до публикации; источник — ItemPhoto.width/height (NOT NULL).
+            "width": photo.width,
+            "height": photo.height,
         })
     return entries
 
