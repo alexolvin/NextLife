@@ -115,11 +115,17 @@ def process_one_job(session: Session) -> bool:
             )
             session.add(notif)
 
+    # Commit the job result BEFORE the batch check: a defect in the batch
+    # report must not roll back the publication result.
+    session.commit()
+
     # Check batch completion if job was part of a batch
     if job.batch_id:
-        _check_batch_completion(job.batch_id, session)
+        try:
+            _check_batch_completion(job.batch_id, session)
+        except Exception:
+            logger.exception(f"Batch completion check failed for batch {job.batch_id}")
 
-    session.commit()
     return True
 
 
@@ -140,27 +146,21 @@ def _mark_publishing_failed(session: Session, error: str) -> None:
 
 
 def _check_batch_completion(batch_id: str, session: Session) -> None:
-    """Check if all jobs in batch are done/failed, update batch status and item states."""
-    from nextlife.storage.models import BatchJob
-    batch = session.get(BatchJob, batch_id)
-    if not batch:
-        return
+    """Log the batch report once every job of the batch is done or failed.
 
+    The batch is counted from the job table by batch_id — the same source as
+    get_batch_summary; there is no BatchJob model.
+    """
     jobs = session.scalars(select(Job).where(Job.batch_id == batch_id)).all()
     if not jobs:
         return
+    if not all(j.state in ("DONE", "FAILED") for j in jobs):
+        return
 
-    all_done = all(j.state in ("DONE", "FAILED") for j in jobs)
-    if all_done:
-        has_failed = any(j.state == "FAILED" for j in jobs)
-        batch.status = "COMPLETED_WITH_ERRORS" if has_failed else "COMPLETED"
-        batch.finished_at = datetime.now(UTC)
-
-        # Count successes and failures
-        success_count = sum(1 for j in jobs if j.state == "DONE")
-        failure_count = sum(1 for j in jobs if j.state == "FAILED")
-        batch.summary = f"Всего: {len(jobs)}, успешно: {success_count}, ошибок: {failure_count}"
-        logger.info(f"Batch {batch_id} completed: {batch.summary}")
+    success_count = sum(1 for j in jobs if j.state == "DONE")
+    failure_count = sum(1 for j in jobs if j.state == "FAILED")
+    summary = f"Всего: {len(jobs)}, успешно: {success_count}, ошибок: {failure_count}"
+    logger.info(f"Batch {batch_id} completed: {summary}")
 
 
 def _maybe_purge_hidden() -> None:

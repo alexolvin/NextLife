@@ -11,7 +11,10 @@ from sqlalchemy.orm import Session
 
 from nextlife.core.status import ListingStatus
 from nextlife.jobs.catalog import ERROR_CATALOG
+from nextlife.obs.logger import setup_logger
 from nextlife.storage.models import Job, Listing
+
+logger = setup_logger("nextlife.jobs.manager")
 
 
 def create_job(
@@ -42,10 +45,20 @@ def create_job(
 
 def create_publish_batch(session: Session, listing_ids: list[str]) -> str:
     """Create a batch of PUBLISH_LISTING jobs for approved listings."""
+    # Local import: listings_ops imports create_job from this module.
+    from nextlife.services.listings_ops import has_duplicate_active_listing_or_job
+
     batch_id = str(uuid.uuid4())
     for lid in listing_ids:
         listing = session.get(Listing, lid)
         if not listing:
+            continue
+        dup_msg = has_duplicate_active_listing_or_job(session, listing)
+        if dup_msg:
+            # The guard refused: keep the listing in its current status and
+            # surface the reason instead of creating a duplicate job.
+            listing.last_error_text = dup_msg
+            logger.info(f"Publish job skipped for listing {lid} (batch {batch_id}): {dup_msg}")
             continue
         listing.status = ListingStatus.QUEUED.value
         create_job(
@@ -64,7 +77,7 @@ def get_batch_summary(session: Session, batch_id: str) -> dict[str, Any]:
     jobs = session.scalars(select(Job).where(Job.batch_id == batch_id)).all()
 
     total = len(jobs)
-    succeeded = sum(1 for j in jobs if j.state == "SUCCESS")
+    succeeded = sum(1 for j in jobs if j.state == "DONE")
     failed = sum(1 for j in jobs if j.state == "FAILED")
     running = sum(1 for j in jobs if j.state == "RUNNING")
     pending = sum(1 for j in jobs if j.state == "PENDING")

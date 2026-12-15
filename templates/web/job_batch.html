@@ -36,7 +36,7 @@
             {% endif %}
           </div>
           <div>
-            {% if item.state == 'SUCCESS' %}
+            {% if item.state == 'DONE' %}
               <span class="badge badge-success text-xs">Размещено</span>
             {% elif item.state == 'FAILED' %}
               <span class="badge badge-danger text-xs">Ошибка</span>
@@ -52,7 +52,7 @@
           <div class="text-xs text-muted mb-1">{{ item.listing_title }}</div>
         {% endif %}
 
-        {% if item.state == 'SUCCESS' and item.external_url %}
+        {% if item.state == 'DONE' and item.external_url %}
           <div class="mt-1">
             <a href="{{ item.external_url }}" target="_blank" rel="noopener noreferrer"
                title="Открыть на площадке" aria-label="Открыть на площадке"

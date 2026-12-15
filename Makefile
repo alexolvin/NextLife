@@ -70,6 +70,7 @@ deploy-listing-publish:
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/listings_ops.py /opt/nextlife/app/src/nextlife/services/listings_ops.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/jobs/worker_handlers.py /opt/nextlife/app/src/nextlife/jobs/worker_handlers.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/jobs/worker.py /opt/nextlife/app/src/nextlife/jobs/worker.py
+	install -o nextlife -g nextlife -m 660 src/nextlife/jobs/manager.py /opt/nextlife/app/src/nextlife/jobs/manager.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/aukro_android_publish.py /opt/nextlife/app/src/nextlife/services/aukro_android_publish.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/sbazar_android_publish.py /opt/nextlife/app/src/nextlife/services/sbazar_android_publish.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/services/sbazar_form.py /opt/nextlife/app/src/nextlife/services/sbazar_form.py
@@ -88,6 +89,7 @@ deploy-listing-publish:
 	install -o nextlife -g nextlife -m 660 src/nextlife/connectors/facebook.py /opt/nextlife/app/src/nextlife/connectors/facebook.py
 	install -o nextlife -g nextlife -m 660 src/nextlife/connectors/vinted.py /opt/nextlife/app/src/nextlife/connectors/vinted.py
 	install -o nextlife -g nextlife -m 660 templates/web/listing_detail.html /opt/nextlife/app/templates/web/listing_detail.html
+	install -o nextlife -g nextlife -m 660 templates/web/job_batch.html /opt/nextlife/app/templates/web/job_batch.html
 	systemctl restart nextlife-web
 	systemctl restart nextlife-worker
 

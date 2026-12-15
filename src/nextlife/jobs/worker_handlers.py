@@ -37,6 +37,24 @@ def handle_publish_listing(payload: dict[str, Any], session: Session) -> None:
     if not listing:
         raise ValueError(f"Listing {listing_id} not found")
 
+    # Idempotency: an offer that already reached the marketplace must not
+    # make the phone publish it a second time. Record why the phone was
+    # skipped and finish the job as a no-op.
+    skip_reason = None
+    if listing.external_url:
+        skip_reason = "Объявление уже привязано к ссылке на площадке — телефон не вызывался повторно."
+    elif listing.publish_evidence:
+        skip_reason = "У объявления уже есть подтверждение публикации — телефон не вызывался повторно."
+    elif listing.status in (ListingStatus.PUBLISHED.value, ListingStatus.PUBLISHING.value):
+        skip_reason = f"Объявление уже в статусе {listing.status} — телефон не вызывался повторно."
+    if skip_reason:
+        evidence = dict(listing.publish_evidence or {})
+        evidence["publish_skipped"] = {"reason": skip_reason, "at": datetime.now(UTC).isoformat()}
+        listing.publish_evidence = evidence
+        logger.info(f"Publish skipped for listing {listing.id}: {skip_reason}")
+        session.flush()
+        return
+
     listing.status = ListingStatus.PUBLISHING.value
     session.flush()
 

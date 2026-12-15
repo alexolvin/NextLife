@@ -214,7 +214,7 @@ def has_duplicate_active_listing_or_job(session: Session, listing: Listing) -> s
     pending_jobs = session.scalars(
         select(Job).where(
             Job.kind.in_(("RELIST_LISTING", "PUBLISH_LISTING", "UNPUBLISH_LISTING")),
-            Job.state.in_(("QUEUED", "RUNNING")),
+            Job.state.in_(("PENDING", "QUEUED", "RUNNING")),
         )
     ).all()
     if isinstance(pending_jobs, (list, tuple)):

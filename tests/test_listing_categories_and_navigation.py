@@ -360,11 +360,14 @@ def test_real_batch_creation_and_view_report_not_404():
     from decimal import Decimal
     from nextlife.jobs.manager import create_publish_batch, get_batch_summary
     from nextlife.storage.db import get_db_session
-    from nextlife.storage.models import Item, Listing
+    from nextlife.storage.models import Item, Job, Listing
 
     with get_db_session() as session:
         session.query(Listing).filter(Listing.item_code == "777").delete()
         session.query(Item).filter(Item.code == "777").delete()
+        # Stale PUBLISH_LISTING jobs from earlier runs must not trip the
+        # duplicate guard inside create_publish_batch.
+        session.query(Job).filter(Job.payload["item_code"].astext == "777").delete()
         session.flush()
 
         # Create item and listing in DB

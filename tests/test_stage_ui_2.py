@@ -60,7 +60,7 @@ def test_batch_summary_logic() -> None:
         id="j1",
         batch_id=batch_id,
         kind="PUBLISH_LISTING",
-        state="SUCCESS",
+        state="DONE",
         payload={"listing_id": "l1", "marketplace_key": "bazos_cz"},
     )
     job2 = Job(
@@ -136,7 +136,7 @@ def test_batch_summary_logic() -> None:
     assert len(summary["items"]) == 3
 
     item1 = summary["items"][0]
-    assert item1["state"] == "SUCCESS"
+    assert item1["state"] == "DONE"
     assert item1["external_url"] == "https://pc.bazos.cz/inzerat/123"
 
     item2 = summary["items"][1]
